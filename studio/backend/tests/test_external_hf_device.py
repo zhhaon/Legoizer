@@ -17,7 +17,8 @@ DEVICES = ["cpu"] + [f"cuda:{index}" for index in range(torch.cuda.device_count(
 def test_external_hf_aligns_masks_with_embeddings(device, mode):
     operator = ExternalHFOperator.__new__(ExternalHFOperator)
     torch.nn.Module.__init__(operator)
-    operator.config = SimpleNamespace(context_limit=3, freeze_backbone=False)
+    operator.config = SimpleNamespace(context_limit=3, freeze_backbone=False, use_lora=False)
+    operator._train_backbone = True
     operator.backbone = None if mode == "token_embeddings" else BertModel(BertConfig(
         hidden_size=8, intermediate_size=16, num_hidden_layers=1,
         num_attention_heads=2, vocab_size=16, max_position_embeddings=16,

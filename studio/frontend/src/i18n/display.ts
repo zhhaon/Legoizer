@@ -1,4 +1,4 @@
-import { parameterDefault } from '@/utils/parameterDefault';
+import { parameterDefault, type ParameterDefault } from '@/utils/parameterDefault';
 import type { ComponentSpec, ParamSpec } from '@/types/catalog';
 import type { ValidationIssue } from '@/types/api';
 import i18next, { tr, text } from './index';
@@ -44,6 +44,17 @@ export function formatTime(seconds: number): string {
 export function parameterDefaultText(component: ComponentSpec, param: ParamSpec): string {
   const result = parameterDefault(component, param);
   if (result.kind === 'value') return JSON.stringify(result.value);
+  if (result.kind === 'runtime') return tr('defaults.runtime');
+  if (result.kind === 'required') return tr('defaults.required');
+  return text(result.hint);
+}
+
+
+export function parameterValueText(result: ParameterDefault): string {
+  if (result.kind === 'value') {
+    if (result.value == null) return '—';
+    return typeof result.value === 'object' ? JSON.stringify(result.value) : String(result.value);
+  }
   if (result.kind === 'runtime') return tr('defaults.runtime');
   if (result.kind === 'required') return tr('defaults.required');
   return text(result.hint);

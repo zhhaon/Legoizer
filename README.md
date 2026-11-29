@@ -368,6 +368,38 @@ locations, dataset coverage, and split limitations. The tracked `.model` file
 contains public Hugging Face model aliases; edit it locally if you need a different
 repository or an existing model directory.
 
+External Hugging Face item encoders support LoRA in **contextual** mode.
+Enable **Use LoRA** in the component properties; `lora_r=32`, `lora_alpha=128`
+and `lora_dropout=0.1` match the built-in Llama settings. LoRA is disabled by
+default. When enabled, pretrained backbone weights remain frozen and adapters
+train using the item learning rate, regardless of **Freeze Backbone**. The
+projection and unfrozen token embeddings can also train. Without LoRA,
+**Freeze Backbone** retains its usual meaning. Token-embeddings-only mode does
+not support LoRA.
+
+**Tune From** (`tune_from`, default `0`) follows the same layer selection rules
+as the built-in Llama encoders. `0` or `null` selects all layers. Other values
+select layers strictly **after** the given 0-based index; negative indices
+count from the end. For a 12-layer model, `8` selects layers 9–11, `-2`
+selects only layer 11, and `-1` selects no backbone layers. `-12` normalizes
+to `0` and selects all layers. Values must be between `-N` and `N` for an
+`N`-layer model; `N-1` and `N` also select no backbone layers.
+
+With LoRA enabled, adapters are added only to the selected layers. Without
+LoRA, the selected backbone layers train only if **Freeze Backbone** is off.
+The projection and unfrozen token embeddings can still train when no backbone
+layers are selected. External Hugging Face keeps the complete forward pass;
+earlier layers are frozen rather than replaced with Llama's cached states.
+An unidentifiable layer stack causes an error for partial layer selection;
+use `0` to retain architecture defaults.
+
+Leave **LoRA target modules** empty to use PEFT's architecture defaults. For
+other architectures, enter comma-separated module names, such as
+`q_proj,v_proj` for Llama or `query,value` for BERT. An incompatible target
+configuration produces an error. LoRA options are included in exported YAML
+and retained in `prepared-model.yaml`; Pages users run the exported package
+on their own server in the same way as other External HF configurations.
+
 Gated/private models require provider approval and your own Hugging Face read
 Token. Submit it through localhost, the SSH tunnel above, or configured HTTPS.
 Do not put it in YAML, `.model`, README files, or Git. Training credentials are

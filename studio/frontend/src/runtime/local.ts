@@ -1,3 +1,4 @@
+import { tr } from '@/i18n';
 import { staticBenchmark, staticBenchmarkDetail } from './benchmark';
 import { parse, stringify } from 'yaml';
 import type { ComponentCatalog, TemplateSummary } from '@/types/catalog';
@@ -42,6 +43,11 @@ export function validateLocal(g: GraphJson, s: Snapshot): ValidationReport {
     const c = index.get(n.component);
     if (!c) { add('unknown_component', n.id); continue; }
     if (c.tasks.length && !c.tasks.includes(g.task) && !c.conceptual) add('task', n.id);
+    if (n.component === 'item.externalhf' && n.params.use_lora === true && (n.params.encoding_mode ?? 'contextual') !== 'contextual') {
+      errors.push({ code: 'external_lora_mode', severity: 'error',
+        message: tr('validation.externalLora.message'), reason: tr('validation.externalLora.reason'), fix: tr('validation.externalLora.fix'),
+        node_id: n.id, edge_id: null, translations: Object.fromEntries(['message', 'reason', 'fix'].map(field => [field, { key: `validation.externalLora.${field}`, params: {} }])) });
+    }
     for (const p of c.parameters) {
       const v = n.params[p.name] ?? p.default;
       if (v == null) { if (p.required && !p.nullable) add(`required:${p.name}`, n.id); continue; }
@@ -111,7 +117,8 @@ export function modelConfig(g: GraphJson, s: Snapshot): Dict {
     if (key === 'item') {
       const checkpoint = (c.meta_value || '').toLowerCase().replace(/iisan$/, '');
       config.item_hidden_size = s.lm_models[checkpoint]?.[1] || n.params.item_hidden_size || config.item_hidden_size;
-      if (n.params.item_page_size || s.lm_models[checkpoint]) config.item_page_size = n.params.item_page_size || 64;
+      const pageSize = n.params.item_page_size ?? c.parameters.find(p => p.name === 'item_page_size')?.default;
+      if (typeof pageSize === 'number' && Number.isInteger(pageSize) && pageSize >= 0) config.item_page_size = pageSize;
     }
   }
   const train = roles(g, s, 'training')[0], predictor = roles(g, s, 'predictor')[0];

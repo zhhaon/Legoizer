@@ -59,6 +59,8 @@ def apply_model_constraints(spec: ParamSpec, key: str, checkpoint: str | None) -
     if name in POSITIVE_INTS:
         spec.type = "integer"
         spec.minimum = 1
+    if key == "externalhf" and name == "lora_alpha":
+        spec.minimum = 1
     if name == "reduction_ratio":
         spec.type = "number"
         spec.minimum = 0
@@ -82,7 +84,7 @@ def apply_model_constraints(spec: ParamSpec, key: str, checkpoint: str | None) -
         spec.minimum, spec.maximum = 0, 1
 
     if name == "tune_from":
-        spec.description = "0 or null trains all layers. A positive index uses cached states; negative indices count back from the end."
+        spec.description = "0 or null trains all layers. Other values train only layers after the specified index (0-based); negative indices count from the end: -2 trains the last layer, -1 trains no backbone layers."
     layers = checkpoint_layers(checkpoint) if name in {"tune_from", "layer_selection_step"} else None
     if layers is not None:
         if name == "tune_from":

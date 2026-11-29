@@ -289,7 +289,7 @@ def _python_components(
                 )
                 page_size.minimum, page_size.maximum = 0, None
                 if checkpoint:
-                    page_size.description = "Items per checkpoint encoding page. 0 uses the Studio default of 64."
+                    page_size.description = "Items per encoding page. 0 disables paging."
                 params.extend((width, page_size))
             if role == "predictor":
                 params.append(

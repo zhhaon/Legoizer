@@ -6,7 +6,7 @@ import { Check, Download, Loader2, Settings, RotateCcw, Trash2 } from 'lucide-re
 import { useTrainingCredentials } from './TrainingCredentials';
 
 type Status = { state: string; message?: string };
-export function ResourceButton({ component, params = {} }: { component: string; params?: Record<string, unknown> }) {
+export function ResourceButton({ component, params = {}, variant = 'default' }: { component: string; params?: Record<string, unknown>; variant?: 'default' | 'node' }) {
   useLocale();
   const [status, setStatus] = useState<Status>({ state: 'checking' });
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -33,8 +33,8 @@ export function ResourceButton({ component, params = {} }: { component: string; 
   const busy = ['checking', 'downloading'].includes(status.state);
   const ready = status.state === 'ready';
   const configure = status.state === 'configure';
-  return <span className="flex shrink-0 items-center"> <button draggable={false} className={`shrink-0 rounded p-1 ${ready ? 'text-green-500' : 'text-muted hover:text-ink'}`}
-    title={status.message || (ready ? tr("ui.downloaded_available_locally_caedd1") : busy ? tr("ui.preparing_resources__899f24") : tr("ui.download_resources_4c0710"))}
+  return <span className={`flex shrink-0 items-center ${variant === 'node' ? 'nodrag nopan' : ''}`} data-resource-component={component}> <button type="button" draggable={false} className={`shrink-0 rounded p-1 ${ready ? 'text-green-500' : 'text-muted hover:text-ink'}`}
+    title={(configure ? tr("ui.configure_model_first_d1d276") : status.message) || (ready ? tr("ui.downloaded_available_locally_caedd1") : busy ? tr("ui.preparing_resources__899f24") : tr("ui.download_resources_4c0710"))}
     aria-label={ready ? tr('actions.downloaded') : busy ? tr("ui.preparing_resources_320982") : configure ? tr("ui.configure_model_first_d1d276") : tr("ui.download_resources_4c0710")}
     disabled={busy || ready || configure || status.state === 'error'}
     onDragStart={e => e.stopPropagation()} onClick={async e => {
@@ -45,11 +45,12 @@ export function ResourceButton({ component, params = {} }: { component: string; 
         const result = await response.json();
         if (!response.ok) throw new Error(result.detail || 'Download failed');
         setStatus(result);
+        window.dispatchEvent(new Event('studio-resources-changed'));
       } catch (error) { setStatus({ state: 'failed', message: String(error) }); }
     }}>
-    {ready ? <Check size={15} /> : busy ? <Loader2 size={14} className="animate-spin" /> : configure ? <Settings size={14} /> : status.state === 'failed' ? <RotateCcw size={14} /> : <Download size={14} />}
+    {ready ? <Check size={15} /> : busy ? <Loader2 size={14} className="animate-spin" /> : configure && variant !== 'node' ? <Settings size={14} /> : status.state === 'failed' && variant !== 'node' ? <RotateCcw size={14} /> : <Download size={14} />}
   </button>
-    {ready && <button draggable={false} className="shrink-0 rounded p-1 text-muted hover:text-red-500"
+    {ready && variant !== 'node' && <button draggable={false} className="shrink-0 rounded p-1 text-muted hover:text-red-500"
       title={tr("ui.delete_local_resources_5d56bb")} aria-label={tr("ui.delete_local_resources_5d56bb")}
       onDragStart={e => e.stopPropagation()} onClick={e => {
         e.stopPropagation();

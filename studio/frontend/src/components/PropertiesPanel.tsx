@@ -1,3 +1,4 @@
+import { parameterValue } from '@/utils/parameterDefault';
 import { standardPropertyParameters } from '@/utils/propertyParameters';
 import { categoryLabel, componentText, paramDescription, paramLabel } from '@/i18n/display';
 import { text, tr, useLocale } from '@/i18n';
@@ -97,6 +98,7 @@ export function PropertiesPanel() {
                   onChange={(event) => setNodeLabel(node.id, event.target.value)}
                 />
               </div>
+              {component.id === 'item.externalhf' && <p className="field-help">{tr('externalHf.loraHelp')}</p>}
               {dataset && itemOwnsTokens && (
                 <div data-property-parameter="lm"><label className="field-label">{tr("ui.lm_aea416")}</label>
                   <input className="field-input" value={tokens.lm} readOnly />
@@ -104,15 +106,17 @@ export function PropertiesPanel() {
                 </div>
               )}
               {standardPropertyParameters(component, itemOwnsTokens)
-                .map((param) => (
-                  <div key={param.name} data-property-parameter={param.name}>
+                .map((param) => {
+                  const resolved = parameterValue(component, param, node.params, graph.train);
+                  return <div key={param.name} data-property-parameter={param.name}>
                     <ParamField
                       param={param}
-                      value={(param.read_only || !(param.name in node.params) ? param.default : node.params[param.name]) as ParamValue}
+                      value={(resolved.kind === 'value' ? resolved.value : null) as ParamValue}
+                      placeholder={resolved.kind === 'runtime' ? tr('defaults.runtime') : undefined}
                       onChange={(value) => updateParam(node.id, param.name, value)}
                     />
-                  </div>
-                ))}
+                  </div>;
+                })}
               {component.role === 'dataset' && <DatasetInputs key={node.id} node={node} />}
               {component.parameters.length === 0 && (
                 <p className="rounded-md border border-line bg-[var(--hover)] p-2 text-[10px] text-muted"> {tr("ui.this_component_has_no_user_editable_configuration_pa_4e4391")} </p>
@@ -168,8 +172,8 @@ function ProjectSettings() {
   );
 }
 
-function ParamField({ param, value, onChange }: {
-  param: ParamSpec; value: ParamValue; onChange: (value: ParamValue) => void;
+function ParamField({ param, value, onChange, placeholder }: {
+  param: ParamSpec; value: ParamValue; onChange: (value: ParamValue) => void; placeholder?: string;
 }) {
   useLocale();
   const label = paramLabel(param.name);
@@ -212,7 +216,7 @@ function ParamField({ param, value, onChange }: {
         <label className="field-label capitalize">{label}{param.required && ' *'}</label>
         <input
           type="number" className="field-input"
-          readOnly={param.read_only} aria-label={label}
+          readOnly={param.read_only} aria-label={label} placeholder={placeholder}
           value={value === null || value === undefined ? '' : String(value)}
           min={param.minimum ?? undefined} max={param.maximum ?? undefined}
           step={param.type === 'integer' ? 1 : 'any'}

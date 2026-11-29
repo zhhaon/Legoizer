@@ -1,3 +1,4 @@
+import { canMigrate, usesNewDefault } from '@/store/replacement';
 import { text, tr, useLocale } from '@/i18n';
 import { componentText, categoryLabel, paramLabel } from '@/i18n/display';
 import { useEffect, useMemo, useState } from 'react';
@@ -81,13 +82,17 @@ function ReplaceDialog() {
   }, [components, current, query]);
 
   const migratedPreview = (candidate: ComponentSpec) => {
-    if (!node || !current) return { migrated: [] as string[], dropped: [] as string[] };
-    const names = new Set(candidate.parameters.map((p) => p.name));
-    const currentNames = new Set(current.parameters.map((p) => p.name));
-    return {
-      migrated: Object.keys(node.params).filter((name) => names.has(name)),
-      dropped: Object.keys(node.params).filter((name) => !names.has(name) && currentNames.has(name)),
-    };
+    const result = { migrated: [] as string[], dropped: [] as string[], defaults: [] as string[] };
+    if (!node || !current) return result;
+    for (const [name, value] of Object.entries(node.params)) {
+      const next = candidate.parameters.find(p => p.name === name);
+      const previous = current.parameters.find(p => p.name === name);
+      if (candidate.role === 'dataset') continue;
+      if (!next || !canMigrate(value, next)) result.dropped.push(name);
+      else if (usesNewDefault(value, previous, next)) result.defaults.push(name);
+      else result.migrated.push(name);
+    }
+    return result;
   };
 
   if (!node || !current) {
@@ -113,7 +118,7 @@ function ReplaceDialog() {
       <div className="space-y-1.5">
         {candidates.map((candidate) => {
           const Icon = iconFor(candidate.icon);
-          const { migrated, dropped } = migratedPreview(candidate);
+          const { migrated, dropped, defaults } = migratedPreview(candidate);
           const taskOk = candidate.tasks.includes(graph.task);
           const portOk = candidate.inputs.every((port) => current.inputs.some((p) => p.name === port.name && p.type === port.type))
             && candidate.outputs.every((port) => current.outputs.some((p) => p.name === port.name && p.type === port.type));
@@ -129,7 +134,7 @@ function ReplaceDialog() {
                 <p className="mt-1 text-[10px] leading-snug text-muted">{componentText(candidate, 'description')}</p>
                 <p className="mt-1 font-mono text-[9px] text-muted">{candidate.meta_value ? `meta: ${candidate.meta_value}` : candidate.id}</p>
                 <p className="mt-1 text-[9.5px] text-muted">
-                  <Check size={9} className="mr-1 inline text-emerald-600" />{migrated.length} {tr("ui.parameter_s_migrated_a1ca3d")} {dropped.length > 0 && <span className="ml-2 text-amber-600">{dropped.length} {tr("ui.not_supported__758cd0")} {dropped.map(paramLabel).join(', ')}</span>}
+                  <Check size={9} className="mr-1 inline text-emerald-600" />{migrated.length} {tr("ui.parameter_s_migrated_a1ca3d")} {dropped.length > 0 && <span className="ml-2 text-amber-600">{dropped.length} {tr("ui.not_supported__758cd0")} {dropped.map(paramLabel).join(', ')}</span>} {defaults.length > 0 && <span className="ml-2">{tr('replacement.newDefaults')} {defaults.map(paramLabel).join(', ')}</span>}
                 </p>
               </div>
               <button

@@ -300,3 +300,24 @@ def test_legacy_feature_annotations_do_not_change_training(naml_graph):
     assert validate(migrated).valid
     assert build_model_config(migrated) == build_model_config(baseline)
     assert build_exp_config(migrated) == build_exp_config(baseline)
+
+
+def test_explicit_and_default_item_page_sizes(naml_graph):
+    from studio.backend.registry.registry import get_catalog
+    from studio.backend.compiler.compiler import build_model_config
+
+    for spec in get_catalog().components:
+        page = next((p for p in spec.parameters if p.name == 'item_page_size'), None)
+        if spec.role != 'item_encoder' or page is None:
+            continue
+        graph = GraphJson.model_validate(copy.deepcopy(naml_graph))
+        item = next(n for n in graph.nodes if n.component.startswith('item.'))
+        item.component = spec.id
+        item.params = {}
+        for value in (0, 1, 32, 128):
+            item.params['item_page_size'] = value
+            model, _ = build_model_config(graph)
+            assert model['config']['item_page_size'] == value, spec.id
+        del item.params['item_page_size']
+        model, _ = build_model_config(graph)
+        assert model['config']['item_page_size'] == page.default, spec.id

@@ -129,11 +129,10 @@ def build_model_config(graph: GraphJson) -> tuple[dict[str, Any], list[str]]:
     if use_neg_sampling:
         config["neg_count"] = int(_scalar(training, "neg_count", 4))
     if item:
-        page_size = item.params.get("item_page_size")
-        if isinstance(page_size, int) and page_size > 0:
+        page_param = next((p for p in index[item.component].parameters if p.name == "item_page_size"), None)
+        page_size = item.params.get("item_page_size", page_param.default if page_param else None)
+        if type(page_size) is int and page_size >= 0:
             config["item_page_size"] = page_size
-        elif checkpoint:
-            config["item_page_size"] = 64
         item_config = _section_params(item, "item_config")
         if item_config:
             config["item_config"] = item_config

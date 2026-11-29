@@ -117,6 +117,11 @@ def _validate_params(ctx: _GraphContext) -> list[ValidationIssue]:
         spec = ctx.specs.get(node.id)
         if spec is None:
             continue
+        if node.component == "item.externalhf" and node.params.get("use_lora", False) and node.params.get("encoding_mode", "contextual") != "contextual":
+            issues.append(issue("external_lora_mode", "error",
+                localized('validation.externalLora.message', "LoRA requires contextual encoding mode."),
+                reason=localized('validation.externalLora.reason', "Token embeddings mode does not run the backbone to which LoRA adapters are attached."),
+                fix=localized('validation.externalLora.fix', "Select contextual encoding or disable LoRA."), node_id=node.id))
         declared = {p.name: p for p in spec.parameters}
         for name, value in node.params.items():
             param = declared.get(name)

@@ -1,3 +1,5 @@
+import { parameterValue } from '@/utils/parameterDefault';
+import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useStudio } from './graphStore';
 import type { ComponentCatalog, ComponentSpec } from '@/types/catalog';
@@ -400,4 +402,70 @@ describe('replacement component names', () => {
     state.undo();
     expect(useStudio.getState().graph.nodes.find(node => node.id === id)?.label).toBe('Old name');
   });
+});
+
+describe('replacement parameter defaults', () => {
+  beforeEach(seed);
+  for (const mode of ['drop', 'dialog']) {
+    it(`${mode} applies new defaults but retains compatible custom values`, () => {
+      const old = spec('item.old', 'item_encoder', [], []);
+      const next = { ...old, id: 'item.new', parameters: old.parameters.map(p => p.name === 'kernel_size' ? { ...p, default: 7 } : p) };
+      useStudio.setState(state => ({ components: { ...state.components, [old.id]: old, [next.id]: next } }));
+      const state = useStudio.getState();
+      const id = state.addNode(old.id, { x: 0, y: 0 })!;
+      if (mode === 'drop') state.dropComponent(next.id, { x: 0, y: 0 }, id);
+      else state.replaceComponent(id, next.id);
+      expect(useStudio.getState().graph.nodes.find(n => n.id === id)?.params.kernel_size).toBe(7);
+      state.undo();
+      expect(useStudio.getState().graph.nodes.find(n => n.id === id)?.params.kernel_size).toBe(3);
+      state.updateParam(id, 'kernel_size', 5);
+      state.replaceComponent(id, next.id);
+      expect(useStudio.getState().graph.nodes.find(n => n.id === id)?.params.kernel_size).toBe(5);
+    });
+  }
+});
+
+
+describe('checkpoint page size defaults', () => {
+  beforeEach(seed);
+  it.each(['drop', 'dialog'])('%s uses BERT defaults and preserves a manually selected zero', mode => {
+    const catalog = JSON.parse(readFileSync('public/catalog.json', 'utf8')).catalog as ComponentCatalog;
+    useStudio.setState({ components: Object.fromEntries(catalog.components.map(c => [c.id, c])), portTypes: catalog.port_types });
+    const state = useStudio.getState();
+    const id = state.addNode('item.cnn', { x: 0, y: 0 })!;
+    expect(useStudio.getState().graph.nodes.find(n => n.id === id)?.params.item_page_size).toBe(0);
+    if (mode === 'drop') state.dropComponent('item.bertbase', { x: 0, y: 0 }, id);
+    else state.replaceComponent(id, 'item.bertbase');
+    expect(useStudio.getState().graph.nodes.find(n => n.id === id)?.params.item_page_size).toBe(64);
+    state.updateParam(id, 'item_page_size', 0);
+    state.replaceComponent(id, 'item.bertlarge');
+    expect(useStudio.getState().graph.nodes.find(n => n.id === id)?.params.item_page_size).toBe(0);
+    const fresh = state.addNode('item.bertbase', { x: 0, y: 0 })!;
+    expect(useStudio.getState().graph.nodes.find(n => n.id === fresh)?.params.item_page_size).toBe(64);
+  });
+});
+
+
+it('restores an automatic CNN width after a CNN to BERT to CNN round trip', () => {
+  seed();
+  const snapshot = JSON.parse(readFileSync('public/catalog.json', 'utf8'));
+  const catalog = snapshot.catalog as ComponentCatalog;
+  const graph = structuredClone(snapshot.templates.find((t: { id: string }) => t.id === 'naml').graph);
+  useStudio.setState({ graph, components: Object.fromEntries(catalog.components.map(c => [c.id, c])), portTypes: catalog.port_types });
+  const state = useStudio.getState();
+  const id = state.graph.nodes.find(n => n.component === 'item.cnn')!.id;
+  expect(state.replaceComponent(id, 'item.bertbase').ok).toBe(true);
+  expect(state.replaceComponent(id, 'item.cnn').ok).toBe(true);
+  const cnn = catalog.components.find(c => c.id === 'item.cnn')!;
+  const field = cnn.parameters.find(p => p.name === 'item_hidden_size')!;
+  const current = () => {
+    const next = useStudio.getState().graph;
+    return parameterValue(cnn, field, next.nodes.find(n => n.id === id)!.params, next.train);
+  };
+  expect(current()).toEqual({ kind: 'value', value: 256 });
+  state.updateTrain({ hidden_size: 384 });
+  expect(current()).toEqual({ kind: 'value', value: 384 });
+  state.updateParam(id, 'item_hidden_size', 128);
+  state.updateTrain({ hidden_size: 512 });
+  expect(current()).toEqual({ kind: 'value', value: 128 });
 });

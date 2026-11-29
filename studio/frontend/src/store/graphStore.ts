@@ -11,7 +11,7 @@ import type {
   ValidationReport,
 } from '@/types/api';
 import type { CategoryMeta, ComponentCatalog, ComponentSpec, PortTypeMeta, TemplateSummary } from '@/types/catalog';
-import { canMigrate, FIXED_ROLES, rebindDatasetInputs, reconcileReplacement, syncTaskObjective, taskSwitchError } from './replacement';
+import { canMigrate, usesNewDefault, FIXED_ROLES, rebindDatasetInputs, reconcileReplacement, syncTaskObjective, taskSwitchError } from './replacement';
 import { DEFAULT_TRAIN, emptyGraph } from '@/types/graph';
 import type { GraphEdge, GraphJson, ParamValue, Position, TaskType, TrainConfig } from '@/types/graph';
 
@@ -825,6 +825,9 @@ export const useStudio = create<StudioState>((set, get) => {
         if (newSpec.role === 'dataset') continue;
         const targetParam = newSpec.parameters.find((p) => p.name === name);
         if (!targetParam || !canMigrate(value, targetParam)) { dropped.push(name); continue; }
+        const previousParam = oldSpec.parameters.find((p) => p.name === name);
+        // Replace inherited defaults with the new component's defaults, retaining custom values.
+        if (usesNewDefault(value, previousParam, targetParam)) continue;
         params[name] = value;
         migrated.push(name);
       }

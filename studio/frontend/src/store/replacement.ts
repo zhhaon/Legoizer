@@ -4,6 +4,11 @@ import type { DatasetInput, GraphEdge, GraphJson, GraphNode, ParamValue, TaskTyp
 
 export const FIXED_ROLES = new Set(['dataset', 'item_encoder', 'user_encoder', 'predictor', 'training']);
 
+export function usesNewDefault(value: ParamValue, previous: ParamSpec | undefined, next: ParamSpec): boolean {
+  return previous !== undefined && JSON.stringify(value) === JSON.stringify(previous.default)
+    && JSON.stringify(value) !== JSON.stringify(next.default);
+}
+
 export function canMigrate(value: ParamValue, param: ParamSpec): boolean {
   if (param.read_only) return false;
   if (value === null) return Boolean(param.nullable);
@@ -94,7 +99,7 @@ export function reconcileReplacement(
         : old?.read_only ? null : graph.train.item_hidden_size;
     if (graph.train.item_hidden_size !== next) {
       graph.train.item_hidden_size = next;
-      updates.push(message("messages.f99d3fc36a7d", { p0: next ?? (spec.id === 'item.externalhf' ? 'detected during preparation' : 'match hidden_size') }));
+      updates.push(message("messages.f99d3fc36a7d", { p0: next ?? message(spec.id === 'item.externalhf' ? 'defaults.runtime' : 'defaults.matchesHiddenSize') }));
     }
   }
 

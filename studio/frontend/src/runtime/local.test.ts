@@ -29,3 +29,38 @@ describe('static catalog and compiler', () => {
     expect(safeFolder('my_model/v2')).toBe('my_model/v2');
   });
 });
+
+it('preserves explicit page sizes for every item encoder and falls back only when absent', () => {
+  for (const c of s.catalog.components.filter(c => c.role === 'item_encoder')) {
+    const page = c.parameters.find(p => p.name === 'item_page_size');
+    if (!page) continue;
+    const g = structuredClone(s.templates.find(t => t.graph?.nodes.some(n => n.component === 'item.cnn'))!.graph!);
+    const item = g.nodes.find(n => n.component.startsWith('item.'))!;
+    item.component = c.id; item.params = {};
+    for (const value of [0, 1, 32, 128]) {
+      item.params.item_page_size = value;
+      expect(modelConfig(g, s).config.item_page_size, c.id).toBe(value);
+    }
+    delete item.params.item_page_size;
+    expect(modelConfig(g, s).config.item_page_size, c.id).toBe(page.default);
+  }
+});
+
+it('exports external HF LoRA settings and rejects token-only LoRA in Pages mode', () => {
+  const g = structuredClone(s.templates.find(t => t.graph?.nodes.some(n => n.component === 'item.cnn'))!.graph!);
+  const item = g.nodes.find(n => n.component === 'item.cnn')!;
+  item.component = 'item.externalhf';
+  item.params = { hidden_size: g.train.hidden_size, model_id: 'hf-internal-testing/tiny-random-bert',
+    encoding_mode: 'contextual', use_lora: true, lora_r: 8, lora_alpha: 16, lora_dropout: 0.05, tune_from: -2,
+    lora_target_modules: 'query,value', freeze_backbone: true, freeze_token_embeddings: false, item_page_size: 0 };
+  expect(validateLocal(g, s).errors).toEqual([]);
+  const config = modelConfig(g, s).config.item_config;
+  for (const key of ['use_lora', 'lora_r', 'lora_alpha', 'lora_dropout', 'tune_from', 'lora_target_modules', 'freeze_backbone', 'freeze_token_embeddings']) {
+    expect(config[key]).toEqual(item.params[key]);
+  }
+  item.params.encoding_mode = 'token_embeddings';
+  expect(validateLocal(g, s).errors).toContainEqual(expect.objectContaining({ code: 'external_lora_mode',
+    translations: expect.objectContaining({ message: { key: 'validation.externalLora.message', params: {} } }) }));
+  item.params.use_lora = false;
+  expect(validateLocal(g, s).errors).toEqual([]);
+});

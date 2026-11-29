@@ -28,12 +28,14 @@ export function YamlPanel() {
 
   return (
     <div data-testid="yaml-panel-scroll" className="flex h-full min-h-0 flex-col overflow-y-auto"><RunPackage /><div className="grid min-h-[240px] flex-1 shrink-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)_240px] divide-x divide-line">
-      <div className="flex min-h-0 flex-col">
-        <div className="flex items-center justify-between border-b border-line px-3 py-1.5">
-          <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted">
-            <FileCode2 size={12} /> {tr("ui.generated_legommenders_yaml_40c9ef")} {result && <span className="badge !py-0 !text-[8px]">{result.model_label}</span>}
-          </span>
-          <div className="flex gap-1">
+      <div className="flex min-h-0 min-w-0 flex-col">
+        <div className="flex min-w-0 shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-b border-line px-3 py-1.5">
+          <div className="flex min-w-0 max-w-full items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted">
+            <FileCode2 size={12} className="shrink-0" />
+            <span className="shrink-0">{tr("ui.generated_legommenders_yaml_40c9ef")}</span>
+            {result && <span className="badge min-w-0 truncate !py-0 !text-[8px]" title={result.model_label}>{result.model_label}</span>}
+          </div>
+          <div className="ml-auto flex min-w-0 max-w-full shrink-0 flex-wrap gap-1">
             <button className="tool-btn !h-6 !px-1.5 !text-[9.5px]" disabled={compiling} onClick={() => void compileGraph()}>
               <RefreshCw size={11} /> {compiling ? tr('actions.compiling') : tr('actions.regenerate')}
             </button>
@@ -49,22 +51,22 @@ export function YamlPanel() {
             }}><Download size={11} /> {tr("ui.download_a479c9")}</button>
           </div>
         </div>
-        <pre className="code-view min-h-0 flex-1 overflow-auto bg-[#fbfcfe] px-3 py-2 text-[#263244] dark:bg-[#141a22] dark:text-[#d5dde8]">
+        <pre className="code-view min-h-0 min-w-0 flex-1 overflow-auto bg-[#fbfcfe] px-3 py-2 text-[#263244] dark:bg-[#141a22] dark:text-[#d5dde8]">
           {result ? result.yaml_text : tr("ui._click_generate_model_to_compile_the_graph_into_a_re_f3e013")}
         </pre>
       </div>
 
-      <div className="flex min-h-0 flex-col">
-        <div className="border-b border-line px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted">
+      <div className="flex min-h-0 min-w-0 flex-col">
+        <div className="min-w-0 break-words border-b border-line px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted">
           {result?.reference_yaml ? tr("messages.8c22a8867d79", { p0: result.reference_yaml }) : tr("ui.reference_yaml_e57ad1")}
         </div>
-        <pre className="code-view min-h-0 flex-1 overflow-auto bg-[#fbfcfe] px-3 py-2 text-muted dark:bg-[#141a22]">
+        <pre className="code-view min-h-0 min-w-0 flex-1 overflow-auto bg-[#fbfcfe] px-3 py-2 text-muted dark:bg-[#141a22]">
           {reference || (result?.reference_yaml ? tr('actions.loading') : tr("ui.no_matching_official_template_this_is_a_custom_model_7084b5"))}
         </pre>
       </div>
 
-      <div className="flex min-h-0 flex-col">
-        <div className="border-b border-line px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted"> {tr("ui.compile_diagnostics_89b87b")} </div>
+      <div className="flex min-h-0 min-w-0 flex-col">
+        <div className="min-w-0 break-words border-b border-line px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted"> {tr("ui.compile_diagnostics_89b87b")} </div>
         <div className="min-h-0 flex-1 overflow-y-auto p-2.5 text-[10px] leading-snug">
           {!result && <p className="text-muted">{tr("ui.compiler_output_verification_notes_and_model_identit_cf6e97")}</p>}
           {result && (

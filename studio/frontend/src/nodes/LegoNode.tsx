@@ -1,9 +1,10 @@
+import { NodeHelpActions } from './NodeHelpActions';
+import { ResourceButton } from '@/components/ResourceButton';
 import { tr, useLocale } from '@/i18n';
 import { componentText, paramLabel } from '@/i18n/display';
 import { NodeCard } from './NodeCard';
 import { memo, useEffect } from 'react';
 import { Handle, Position, useUpdateNodeInternals, type Node, type NodeProps } from '@xyflow/react';
-import { AlertCircle, Check } from 'lucide-react';
 import { tokenResources } from '@/utils/tokenResources';
 import { useStudio } from '@/store/graphStore';
 import { CATEGORY_COLORS, PORT_COLORS, fmt, iconFor, shortType } from '@/utils/ui';
@@ -50,7 +51,8 @@ const LegoNodeComponent = ({ data }: NodeProps<LegoFlowNode>) => {
   return (
     <NodeCard title={node.label || componentText(component, 'name')} category={component.category} color={color}
       icon={<Icon size={15} strokeWidth={2} />} className={`${hasError ? 'error' : ''} ${component.conceptual ? 'conceptual' : ''} ${hovered ? 'hovered' : ''}`}
-      status={<>{hasError ? <AlertCircle size={13} className="text-red-500" /> : configured ? <Check size={12} className="text-emerald-500" /> : <AlertCircle size={12} className="text-amber-500" />}<span className={`status-dot ${hasError ? 'failed' : configured ? 'completed' : 'pending'}`} /></>}
+      status={<>{['dataset', 'item_encoder'].includes(component.category) && <ResourceButton component={component.id} params={node.params} variant="node" />}<span className={`status-dot ${hasError ? 'failed' : configured ? 'completed' : 'pending'}`} /></>}
+      actions={<NodeHelpActions component={component} nodeId={node.id} />}
       footer={
       <div className="grid grid-cols-2 gap-2 border-t border-line px-3 py-2 text-[9px]">
         <div className="space-y-1">

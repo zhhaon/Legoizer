@@ -1,3 +1,4 @@
+import { componentText } from '@/i18n/display';
 import { useMemo, useState } from 'react';
 import { tr, useLocale } from '@/i18n';
 import type { ComponentSpec } from '@/types/catalog';
@@ -28,8 +29,8 @@ export function MechanismScene({ component, kind, step, playing, onInteract, onS
       {kind === 'ranking_task' && <Options label={t('label')} value={String(options.label)} options={['1', '0'].map(id => [id, `y = ${id}`])} onChange={value => change('label', Number(value) as 0 | 1)} />}
     </div>
     <p className="neuron-sample">{t(`sample.${sample}`)}</p>
-    <div className="neuron-legend">{['input', 'parameter', 'neuron', 'operator', 'gradient', 'output'].map(kind => <span key={kind}><i className={`kind-${kind}`} />{t(`kind.${kind}`)}</span>)}</div>
-    <NeuronNetwork organizationPreview={organizationPreview} kind={kind} activeGroup={activeGroup} organizationFocus={organizationFocus} onInspectGroup={onInspectGroup} graph={graph} step={step} playing={playing} onInteract={onInteract} onDuration={onStepDuration} />
+    <div className="neuron-legend">{['input', 'parameter', 'neuron', 'operator', 'gradient', 'output'].map(kind => <span key={kind}><i className={`kind-${kind}`} />{t(`kind.${kind}`)}</span>)}<span><i className="kind-component" />{t('kind.component')}</span></div>
+    <NeuronNetwork componentLabel={componentText(component, 'name')} organizationPreview={organizationPreview} kind={kind} activeGroup={activeGroup} organizationFocus={organizationFocus} onInspectGroup={onInspectGroup} graph={graph} step={step} playing={playing} onInteract={onInteract} onDuration={onStepDuration} />
     <div className="neuron-results">{graph.outputs.map((id, i) => <div key={id}><span>{kind.includes('_task') ? t(i === 0 ? 'lossBefore' : 'lossAfter') : component.category === 'predictor' ? t('score') : `${t('output')} ${i + 1}`}</span><strong data-neuron-output={id} data-value={values.get(id)!.value}>{round(values.get(id)!.value)}</strong></div>)}</div>
     <p className="neuron-example-note">{t(`example.${graph.note}`)} {t('teaching')}</p>
   </div>;

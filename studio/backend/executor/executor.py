@@ -7,6 +7,7 @@ process's stdout or from the real files written by ``trainer.py``/``tester.py``.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -33,6 +34,7 @@ from studio.backend.config import (
     TESTER_SCRIPT,
     TRAINER_SCRIPT,
 )
+from studio.backend.executor.device import auto_device_index, automatic_cuda_index as _automatic_cuda_index
 from studio.backend.executor.progress_log import ProgressLog
 from studio.backend.schemas.graph import GraphJson
 from studio.backend.schemas.runs import CurvePoint, RunRecord
@@ -41,7 +43,18 @@ _LOCK = threading.RLock()
 _RUNS: dict[str, RunRecord] = {}
 _PROCESSES: dict[str, subprocess.Popen] = {}
 _LOG_LOCK = threading.Lock()
-_DEVICE_LOCKS: dict[str, threading.Lock] = {}
+_OWNED_RUNS: set[str] = set()
+_LAST_EXTERNAL_PERSIST: dict[str, float] = {}
+
+
+def _external_alive(record: RunRecord) -> bool:
+    pid = record.config.get("worker_pid")
+    if not pid:
+        return False
+    try:
+        return Path(f"/proc/{pid}/stat").read_text().split()[21] == record.config.get("worker_start")
+    except OSError:
+        return False
 
 _METRIC_LINE = re.compile(r"\b([A-Za-z][A-Za-z0-9_]*(?:@\d+(?:\.\d+)?)?):\s*([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)\b")
 _LOSS_LINE = re.compile(r"\[epoch\s+(\d+)\]\s+step\s+(\d+),\s+loss\s+([-+]?\d*\.?\d+)")
@@ -53,7 +66,7 @@ def _load_persisted_runs() -> None:
     for path in sorted(RUNS_DIR.glob("*.json")):
         try:
             record = RunRecord.model_validate_json(path.read_text(encoding="utf-8"))
-            if record.status in ("pending", "running") and not record.error:
+            if record.status in ("pending", "running") and not record.error and not _external_alive(record):
                 record.status = "failed"
                 record.error = "Backend restarted while the run was active; the process no longer exists."
             _RUNS[record.run_id] = record
@@ -66,9 +79,10 @@ _load_persisted_runs()
 
 def _persist(record: RunRecord) -> None:
     try:
-        (RUNS_DIR / f"{record.run_id}.json").write_text(
-            json.dumps(record.model_dump(mode="json"), indent=2), encoding="utf-8"
-        )
+        target = RUNS_DIR / f"{record.run_id}.json"
+        temporary = target.with_suffix(f".{uuid.uuid4().hex}.tmp")
+        temporary.write_text(json.dumps(record.model_dump(mode="json"), indent=2), encoding="utf-8")
+        temporary.replace(target)
     except OSError:
         pass
 
@@ -83,6 +97,10 @@ def _append_log(record: RunRecord, line: str, replace: bool = False) -> None:
         if len(record.log_lines) > 12000:
             del record.log_lines[:2000]
             record.log_offset += 2000
+        now = time.monotonic()
+        if record.run_id in _OWNED_RUNS and record.config.get("worker_pid") and now - _LAST_EXTERNAL_PERSIST.get(record.run_id, 0) >= 0.5:
+            _persist(record)
+            _LAST_EXTERNAL_PERSIST[record.run_id] = now
         if record.log_file:
             try:
                 with open(REPO_ROOT / record.log_file, "a", encoding="utf-8") as handle:
@@ -234,32 +252,12 @@ def preflight(graph: GraphJson, compile_result) -> list[str]:
     return blockers
 
 
-def _automatic_cuda_index() -> int:
-    import torch
-
-    if not torch.cuda.is_available() or torch.cuda.device_count() == 0:
-        raise ValueError("CUDA is unavailable.")
-    available = []
-    for index in range(torch.cuda.device_count()):
-        try:
-            free, _ = torch.cuda.mem_get_info(index)
-            available.append((free, -index))
-        except Exception:
-            continue
-    return -max(available)[1] if available else 0
-
-
 def _build_command(graph: GraphJson, compile_result, *, script: Path) -> list[str]:
     cuda = "-1"
     if graph.train.device == "cuda":
         cuda = str(graph.train.cuda_index if graph.train.cuda_index is not None else _automatic_cuda_index())
     elif graph.train.device == "auto":
-        try:
-            import torch
-
-            cuda = "0" if torch.cuda.is_available() else "-1"
-        except Exception:
-            cuda = "-1"
+        cuda = str(auto_device_index())
     command = [
         sys.executable, "-u", script.name,
         "--data", str(compile_result.data_config),
@@ -379,10 +377,14 @@ def _run_worker(record: RunRecord, plan_path: Path | None, hf_token: str | None)
                     _persist(record)
         env.update(HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1")
         device = record.command[record.command.index("--cuda") + 1]
-        with _LOCK:
-            device_lock = _DEVICE_LOCKS.setdefault(device, threading.Lock())
-        if device_lock.locked():
-            _append_log(record, "[studio] Waiting for the selected device\n")
+        visible = env.get("CUDA_VISIBLE_DEVICES", "")
+        selected = visible.split(",")[int(device)] if visible and device != "-1" else device
+        if device != "-1":
+            import torch
+            selected = str(getattr(torch.cuda.get_device_properties(int(device)), "uuid", selected))
+        device_key = hashlib.sha256(selected.encode()).hexdigest()[:16]
+        device_lock = resource_lock(f"device/{device_key}.lock")
+        _append_log(record, "[studio] Waiting for the selected device lock\n")
         checkpoint = record.config.get("checkpoint")
         data_config = REPO_ROOT / record.config["prepared_data"]
         data_name = yaml.safe_load(data_config.read_text())["name"]
@@ -419,13 +421,14 @@ def _run_worker(record: RunRecord, plan_path: Path | None, hf_token: str | None)
 
 
 def _start(graph: GraphJson, kind: str, *, source_run: RunRecord | None = None,
-           preflight_only: bool = False, hf_token: str | None = None) -> RunRecord:
-    run_id = uuid.uuid4().hex[:12]
+           preflight_only: bool = False, hf_token: str | None = None,
+           bundle_files: dict[str, bytes] | None = None, run_id: str | None = None) -> RunRecord:
+    run_id = run_id or uuid.uuid4().hex[:12]
     compile_result = compile_graph(graph, artifact_id=run_id)
     if not compile_result.compatible_with_reference:
         details = [note for note in compile_result.notes if note.startswith("Verification error:")]
         raise ValueError("The compiled graph could not be loaded by Legommenders. " + " ".join(details))
-    exp = build_exp_config(graph)
+    exp = yaml.safe_load(bundle_files["exp.yaml"]) if bundle_files else build_exp_config(graph)
     record = RunRecord(
         run_id=run_id, kind=kind, experiment_name=graph.name,
         model_label=compile_result.model_label, dataset=compile_result.data_config or "",
@@ -500,12 +503,29 @@ def _start(graph: GraphJson, kind: str, *, source_run: RunRecord | None = None,
         if source_run:
             exp["load"]["sign"] = source_run.signature
 
+    if bundle_files:
+        # Keep exports immutable. Each run prepares its own copy.
+        for name, content in bundle_files.items():
+            (folder / name).write_bytes(content)
+        compile_result.model_dict = yaml.safe_load(bundle_files["model.yaml"])
+        record.model_yaml = bundle_files["model.yaml"].decode()
+        record.config["model_name"] = compile_result.model_dict["name"]
+        plan = json.loads(bundle_files["prepare.json"])
+        record.config["checkpoint"] = plan.get("checkpoint")
+        plan_path = folder / "prepare.json"
+        compile_result.generated_file = str((folder / ("prepared-model.yaml" if plan.get("external_hf") else "model.yaml")).relative_to(REPO_ROOT))
+        record.config["model_yaml"] = compile_result.generated_file
+        record.config.update(worker_pid=os.getpid(), worker_start=Path(f"/proc/{os.getpid()}/stat").read_text().split()[21])
+        from studio.backend.executor.package import source_revision
+        record.config["source_revision"] = source_revision()
+
     (REPO_ROOT / compile_result.exp_config).write_text(yaml.safe_dump(exp, sort_keys=False), encoding="utf-8")
     record.config.update(prepared_data=compile_result.data_config, prepared_embed=compile_result.embed_config)
     script = TESTER_SCRIPT if kind == "evaluate" else TRAINER_SCRIPT
     record.command = _build_command(graph, compile_result, script=script)
     with _LOCK:
         _RUNS[run_id] = record
+        _OWNED_RUNS.add(run_id)
         _persist(record)
     threading.Thread(target=_run_worker, args=(record, plan_path, hf_token), daemon=True).start()
     return record
@@ -521,11 +541,24 @@ def start_evaluation(graph: GraphJson, source_run: RunRecord | None = None) -> R
 
 def get_run(run_id: str) -> RunRecord | None:
     with _LOCK:
+        if run_id not in _OWNED_RUNS:
+            path = RUNS_DIR / f"{run_id}.json"
+            if path.is_file():
+                try:
+                    record = RunRecord.model_validate_json(path.read_text())
+                except (OSError, ValueError):
+                    return _RUNS.get(run_id)
+                if record.status in ("pending", "running") and not _external_alive(record):
+                    record.status = "failed"
+                    record.error = "Task worker is no longer running. See its launch log."
+                _RUNS[run_id] = record
         return _RUNS.get(run_id)
 
 
 def list_runs() -> list[RunRecord]:
     with _LOCK:
+        for path in RUNS_DIR.glob("*.json"):
+            get_run(path.stem)
         return sorted(_RUNS.values(), key=lambda r: r.created_at, reverse=True)
 
 
@@ -558,6 +591,8 @@ def cancel(run_id: str) -> RunRecord:
         process = _PROCESSES.get(run_id)
         if record.status in ("completed", "failed", "cancelled"):
             return record
+        if record.run_id not in _OWNED_RUNS and _external_alive(record):
+            os.kill(record.config["worker_pid"], signal.SIGTERM)
         record.status = "cancelled"
         record.finished_at = time.time()
         record.error = "Cancelled by user."

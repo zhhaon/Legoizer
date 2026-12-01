@@ -1,3 +1,4 @@
+import { arrangeNeuralGraph, neuronConnectionPath } from '@/explanations/neuronInstances';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { calculation, round, type NeuralGraph, type Neuron } from '@/explanations/neuronMath';
@@ -6,25 +7,6 @@ import { tr, useLocale } from '@/i18n';
 
 const t = (key: string) => tr(`neuron.${key}`);
 const glyph = (n: Neuron) => n.kind === 'output' ? 'out' : n.op === 'input' ? n.kind === 'parameter' ? 'w' : 'x' : n.op === 'affine' ? n.activation === 'identity' ? 'Σ' : n.activation : ({ product: '×', softmax: 'SM', layernorm: 'LN', mean: 'mean', max: 'max', logloss: '−ln', bce: 'BCE', sum: '+' }[n.op] || n.op);
-interface Point { x: number; y: number }
-function connectionPath(a: Point, b: Point, skip: boolean, lane: number) {
-  if (!skip) return `M${a.x + 23},${a.y} C${a.x + 62},${a.y} ${b.x - 62},${b.y} ${b.x - 25},${b.y}`;
-  // Skip connections use the free space above the neurons, rather than crossing intermediate circles.
-  return `M${a.x + 23},${a.y} C${a.x + 45},${a.y} ${a.x + 52},${a.y - 12} ${a.x + 52},${a.y - 26}
-    L${a.x + 52},${lane + 12} Q${a.x + 52},${lane} ${a.x + 64},${lane}
-    L${b.x - 64},${lane} Q${b.x - 52},${lane} ${b.x - 52},${lane + 12}
-    L${b.x - 52},${b.y - 26} C${b.x - 52},${b.y - 12} ${b.x - 45},${b.y} ${b.x - 25},${b.y}`;
-}
-function arrange(graph: NeuralGraph) {
-  const columns = new Map<number, Neuron[]>();
-  for (const node of graph.nodes) columns.set(node.depth, [...(columns.get(node.depth) || []), node]);
-  const height = Math.max(...[...columns.values()].map(xs => xs.length)) * 66 + 90;
-  const width = Math.max(...columns.keys()) * 120 + 150;
-  const points = new Map<string, Point>();
-  for (const [depth, nodes] of columns) nodes.forEach((node, i) => points.set(node.id, { x: 65 + depth * 120, y: (height - (nodes.length - 1) * 66) / 2 + i * 66 }));
-  return { points, columns, width, height };
-}
-
 function NeuronTooltip({ node, graph, anchor }: { node: Neuron; graph: NeuralGraph; anchor: HTMLElement }) {
   const locale = useLocale();
   const pane = useRef<HTMLDivElement>(null);
@@ -64,7 +46,7 @@ function NeuronTooltip({ node, graph, anchor }: { node: Neuron; graph: NeuralGra
   </div>, document.body);
 }
 
-export function NeuronNetwork({ graph, step, playing, onInteract, onDuration, kind, activeGroup, organizationFocus, onInspectGroup, organizationPreview }: { graph: NeuralGraph; step: number; playing: boolean; onInteract: () => void; onDuration: (duration: number) => void; kind: string; activeGroup: OrganizationGroup | null; organizationFocus: OrganizationFocus | null; onInspectGroup: (group: OrganizationGroup | null) => void; organizationPreview: boolean }) {
+export function NeuronNetwork({ graph, step, playing, onInteract, onDuration, kind, componentLabel, activeGroup, organizationFocus, onInspectGroup, organizationPreview }: { graph: NeuralGraph; step: number; playing: boolean; onInteract: () => void; onDuration: (duration: number) => void; kind: string; componentLabel: string; activeGroup: OrganizationGroup | null; organizationFocus: OrganizationFocus | null; onInspectGroup: (group: OrganizationGroup | null) => void; organizationPreview: boolean }) {
   useLocale();
   const root = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(.8);
@@ -74,16 +56,16 @@ export function NeuronNetwork({ graph, step, playing, onInteract, onDuration, ki
   const [focusedId, setFocusedId] = useState<string | null>(null);
   const [focusId, setFocusId] = useState(graph.nodes[0].id);
   const uid = useId().replace(/:/g, '');
-  const layout = useMemo(() => arrange(graph), [graph]);
+  const layout = useMemo(() => arrangeNeuralGraph(graph, kind), [graph, kind]);
   const lookup = useMemo(() => new Map(graph.nodes.map(n => [n.id, n])), [graph]);
   const groups = useMemo(() => new Map(graph.nodes.map(node => [node.id, organizationGroup(kind, node)])), [graph, kind]);
   const inspectedId = hoveredId ?? focusedId ?? selected?.id ?? null;
   const tracingNode = inspectedId !== null && (!organizationPreview || hoveredId !== null);
   const highlightingGroup = !tracingNode && activeGroup !== null;
   useEffect(() => { onInspectGroup(inspectedId ? groups.get(inspectedId) ?? null : null); }, [inspectedId, groups, onInspectGroup]);
-  const depths = useMemo(() => [...new Set(graph.nodes.filter(n => n.stage === step).map(n => n.depth))].sort((a, b) => a - b), [graph, step]);
+  const depths = useMemo(() => [...new Set(graph.nodes.filter(n => n.stage === step).map(n => layout.depths.get(n.id)!))].sort((a, b) => a - b), [graph, step, layout]);
   const currentDepth = depths[Math.min(tick, depths.length - 1)];
-  const active = useMemo(() => new Set(graph.nodes.filter(n => n.stage === step && n.depth === currentDepth).map(n => n.id)), [graph, step, currentDepth]);
+  const active = useMemo(() => new Set(graph.nodes.filter(n => n.stage === step && layout.depths.get(n.id) === currentDepth).map(n => n.id)), [graph, step, currentDepth, layout]);
   const stageRect = useMemo(() => {
     const nodes = graph.nodes.filter(node => active.has(node.id)).map(node => layout.points.get(node.id)!);
     return { x: Math.min(...nodes.map(p => p.x)) - 38, y: Math.min(...nodes.map(p => p.y)) - 34, width: 76, height: Math.max(...nodes.map(p => p.y)) - Math.min(...nodes.map(p => p.y)) + 80 };
@@ -148,15 +130,22 @@ export function NeuronNetwork({ graph, step, playing, onInteract, onDuration, ki
     </div>
     <div className="neuron-canvas" style={{ width: layout.width * scale, height: layout.height * scale }}>
       <div className="neuron-surface" style={{ width: layout.width, height: layout.height, transform: `scale(${scale})` }}>
+        {layout.frames.map(frame => {
+          const label = frame.label ? tr(`neuron.instance.${frame.label}`, { component: componentLabel, index: frame.index }) : componentLabel;
+          return <div key={frame.id} className="neuron-component-frame" role="group" aria-label={label}
+            data-neuron-component-frame={frame.id} data-component-instance={frame.index}
+            style={{ left: frame.x, top: frame.y, width: frame.width, height: frame.height }}>
+            <span title={label}>{label}</span>
+          </div>;
+        })}
         <svg width={layout.width} height={layout.height} className="neuron-links" aria-hidden="true"><defs><marker id={uid} markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6" fill="context-stroke" /></marker></defs>
           {graph.nodes.flatMap((node, nodeIndex) => node.terms.map((term, i) => {
-            const a = layout.points.get(term.id)!, b = layout.points.get(node.id)!;
             const inspected = tracingNode && (inspectedId === node.id || inspectedId === term.id);
             const organizationEdge = highlightingGroup && (groups.get(node.id) === activeGroup || groups.get(term.id) === activeGroup);
             const muted = tracingNode ? !inspected : highlightingGroup && !organizationEdge;
             const flowing = playing && !tracingNode && active.has(node.id);
             return <path key={`${node.id}-${i}`} data-neuron-edge={`${term.id}:${node.id}`} className={`neuron-edge ${organizationEdge ? 'is-organization' : ''} ${muted ? 'is-muted' : ''} ${inspected ? 'is-inspected' : ''} ${flowing ? 'is-flowing' : ''}`}
-              d={connectionPath(a, b, node.depth - lookup.get(term.id)!.depth > 1, 14 + ((nodeIndex + i) % 5) * 6)} fill="none" stroke="currentColor" markerEnd={`url(#${uid})`} />;
+              d={neuronConnectionPath(layout, term.id, node.id, nodeIndex + i)} fill="none" stroke="currentColor" markerEnd={`url(#${uid})`} />;
           }))}
         </svg>
         <div className={`neuron-stage-focus ${groupRect ? 'is-organization-focus' : ''}`} data-neuron-stage-focus
@@ -165,7 +154,7 @@ export function NeuronNetwork({ graph, step, playing, onInteract, onDuration, ki
         {graph.nodes.map(node => {
           const p = layout.points.get(node.id)!;
           return <div key={node.id} className={`neuron-unit kind-${node.kind} ${highlightingGroup ? groups.get(node.id) === activeGroup ? 'is-organization' : 'is-muted' : ''} ${!tracingNode && active.has(node.id) ? 'is-current' : ''} ${selected?.id === node.id ? 'is-selected' : ''}`} style={{ left: p.x - 23, top: p.y - 23 }}>
-            <button type="button" data-neuron={node.id} data-neuron-op={node.op} data-neuron-kind={node.kind} data-neuron-value={node.value} data-neuron-stage={node.stage} data-neuron-organization={groups.get(node.id)}
+            <button type="button" data-neuron={node.id} data-neuron-component-instance={layout.membership.get(node.id)?.id} data-neuron-op={node.op} data-neuron-kind={node.kind} data-neuron-value={node.value} data-neuron-stage={node.stage} data-neuron-organization={groups.get(node.id)}
               tabIndex={focusId === node.id ? 0 : -1} aria-label={`${node.label}: ${round(node.value)}. ${t('inspect')}`} aria-describedby={selected?.id === node.id ? 'neuron-calculation-tooltip' : undefined}
               onPointerEnter={() => { onInteract(); setHoveredId(node.id); }} onPointerLeave={() => setHoveredId(current => current === node.id ? null : current)}
               onPointerMove={() => { if (hoveredId !== node.id) { onInteract(); setHoveredId(node.id); } }}
@@ -175,8 +164,8 @@ export function NeuronNetwork({ graph, step, playing, onInteract, onDuration, ki
                 if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return;
                 event.preventDefault(); event.stopPropagation();
                 let candidates = graph.nodes;
-                if (event.key === 'ArrowUp' || event.key === 'ArrowDown') candidates = layout.columns.get(node.depth)!;
-                const ordered = [...candidates].sort((a, b) => a.depth - b.depth || layout.points.get(a.id)!.y - layout.points.get(b.id)!.y);
+                if (event.key === 'ArrowUp' || event.key === 'ArrowDown') candidates = layout.columns.get(layout.depths.get(node.id)!)!;
+                const ordered = [...candidates].sort((a, b) => layout.depths.get(a.id)! - layout.depths.get(b.id)! || layout.points.get(a.id)!.y - layout.points.get(b.id)!.y);
                 const index = ordered.findIndex(n => n.id === node.id);
                 const next = event.key === 'Home' ? ordered[0] : event.key === 'End' ? ordered.at(-1)! : ordered[Math.max(0, Math.min(ordered.length - 1, index + (['ArrowLeft', 'ArrowUp'].includes(event.key) ? -1 : 1)))];
                 setFocusId(next.id); root.current?.querySelector<HTMLButtonElement>(`[data-neuron="${next.id}"]`)?.focus();

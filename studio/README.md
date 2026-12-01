@@ -464,3 +464,25 @@ Deltas use raw score units and do not imply statistical significance.
 ordering, missing values and delta arithmetic. The optional browser acceptance
 test `studio/tests/benchmark_comparison_e2e.cjs` uses browser-only local-run fixtures
 and the real official API; it never writes training records.
+
+### One-command export and execution
+
+**Export and run on your server** downloads a training ZIP. Upload it
+and copy the installation command, which fetches the latest launcher from GitHub main
+and executes it only after a successful download. Then copy the background training
+command. No separate launcher download is needed. The default profile installs only training
+support (no Node.js or web service); Full Studio also builds frontend/backend.
+The CLI and online training share the executor, run history and file device locks.
+See [installation, task management and release preparation](../docs/STUDIO_MODES.md#one-command-server-execution--一键安装与训练).
+
+Browser acceptance (use your installed Playwright and Chromium):
+
+```bash
+PLAYWRIGHT_CORE=/path/to/playwright-core CHROME_PATH=/path/to/chrome \
+  STUDIO_URL=http://127.0.0.1:8000 node studio/tests/server_run_e2e.cjs
+```
+
+For a served Pages build, set its URL and `STUDIO_EXPECT_LOCAL=1` to additionally
+assert that no API requests occur. The test checks bilingual UI, both installation
+profiles, downloaded ZIP checksums and the latest-main GitHub bootstrap command. It
+does not install dependencies, download datasets or start training.

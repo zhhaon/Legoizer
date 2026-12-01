@@ -69,7 +69,7 @@ class TrainConfig(BaseModel):
     hidden_size: int = Field(default=256, ge=8, le=8192)
     item_hidden_size: int | None = Field(default=None, ge=8, le=16384)
     epochs: int = Field(default=1, ge=1, le=200)
-    device: Literal["cpu", "cuda", "auto"] = "cpu"
+    device: Literal["cpu", "cuda", "auto"] = "auto"
     cuda_index: int | None = Field(default=None, ge=0)
     metrics: list[str] = Field(
         default_factory=lambda: ["GAUC", "MRR", "NDCG@1", "NDCG@5", "NDCG@10"]

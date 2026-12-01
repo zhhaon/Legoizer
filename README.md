@@ -82,6 +82,19 @@ project's `.venv`; activate `.venv` for manual training commands afterwards.
 the interpreter used to create `.venv`. Setup does not replace an existing `.venv`
 with a different Python version; it reports a version mismatch instead.
 
+## One-command installation and training
+
+Open **Export and run on your server**. Download the ZIP and upload it to Linux/WSL2, then copy the generated installation
+and training commands. Installation first downloads `legoizer-launch.sh` from
+GitHub main and executes it only after a successful download. Rerun installation
+to update an existing main checkout without overwriting local work. Training-only installation prepares Python automatically,
+without Node.js or a web service. Full Studio installs frontend and backend too.
+Detached tasks return an ID for status, logs, cancellation and result export.
+Self-hosted users can continue to train directly in the webpage.
+
+See the [run guide](docs/STUDIO_MODES.md) for prerequisites, update behavior,
+and release steps.
+
 ## Choose how to use Legoizer
 
 | User | Where to work | What runs there |
@@ -118,81 +131,29 @@ on that machine.
 
 You can also open **YAML Preview > Export and run on your server** to download
 or copy a package and run it from a terminal, including on a different machine.
-The same four-step guide is available in both deployment modes. Its manual GPU
+The same installation and training guide is available in both deployment modes. Its manual GPU
 index describes the target execution machine, which may differ from the machine
 hosting the backend. Recheck the device before starting a job through Studio.
 
 ### Export and run on another machine
 
-Choose one of the two workflows below: use a ZIP with the generated guide, or
-copy configuration files and run the manual commands. A Studio web service is
-not required on the execution machine for either CLI workflow. The installation
-script still requires Python 3.11, Node.js 20 or newer, npm, Git and curl.
+Download the ZIP from **Export and run on your server**, and upload it to the
+server path entered in the dialog. Copy the generated **One-command installation**
+command into your server terminal: it downloads `studio/scripts/launch.sh` from
+GitHub from main, saves it beside the ZIP as `legoizer-launch.sh`,
+and runs installation only if the download succeeds. Then run the generated
+**One-command training** command. No separate launcher download or ZIP extraction
+is required. Installation defaults to training only, without Node.js or a web
+service. Choose Full Studio if you also want frontend/backend hosting.
 
-The guide preserves the graph's random seed in the generated `--seed` argument.
-There is no separate seed input in the training settings or guide. Change the
-CLI argument if you need another seed.
-
-#### Download a ZIP and use the generated guide
-
-1. Open **YAML Preview > Export and run on your server** before setting the
-   package directory. In the guide, confirm the project path, ZIP path, package
-   name and installation option.
-2. Replace the prefilled project path `/home/you/projects/Legoizer` with your
-   actual absolute server path. The ZIP path defaults to
-   `/tmp/legoizer-export.zip`; keep it only if that is where you will upload the
-   file. These are editable values used in the generated commands. The browser's
-   download directory is separate from the ZIP path on the server.
-3. Choose the installation option that matches your target machine:
-   - **First installation:** use a new project directory. The generated command
-     clones the repository there and runs `studio/setup.sh`. Upload the ZIP
-     outside that directory so the clone destination stays available.
-   - **Existing environment:** use an installed checkout with an executable
-     `.venv/bin/python`. The generated command checks that executable; it does
-     not install or repair dependencies. If you installed manually using the
-     sections below, select this option.
-4. Set the package name, for example `my_model`. Choose **CPU**, or choose
-   **CUDA** and enter the GPU index on the target server. Use the index visible
-   to that process when `CUDA_VISIBLE_DEVICES` is set. **Auto** exports GPU 0.
-   The original browser-only training panel selects the device type; manual
-   GPU indices are entered in the guide.
-5. Click **Download ZIP** and upload it to the exact server ZIP path you chose.
-   Acknowledge completion to advance through the guide. Copy and execute each
-   installation/check, resource preparation and training command in a terminal
-   on the target machine. **Copy full run flow** copies all three command stages
-   together. The webpage does not execute them or detect whether they finished.
-
-The ZIP contains `config/exported/my_model/` with `model.yaml`, `exp.yaml`,
-`data.yaml`, `embed.yaml`, `prepare.json`, `graph.json`, `README.txt`,
-`RUN_GUIDE.md`, `commands.sh` and `commands.txt`. The package name changes this
-path. Compare the catalog revision in `README.txt` when using another checkout.
-
-You can use the step-by-step guide, the copied full flow, or `commands.sh`.
-The script stops on errors and executes installation/checks, ZIP extraction,
-resource preparation and training. To access it before the first installation,
-extract a copy of the ZIP into a temporary directory using Python 3.11, then run
-the extracted script with Bash. Keep the original ZIP at the configured server
-path: the script extracts it into the project during preparation. For example,
-if your uploaded ZIP is `/tmp/legoizer-export.zip` and the package is named
-`my_model`:
-
-```bash
-python3.11 -m zipfile -e /tmp/legoizer-export.zip /tmp/legoizer-package
-bash /tmp/legoizer-package/config/exported/my_model/commands.sh
-```
-
-Run the first-installation flow only before that checkout is installed. Once the
-project exists, reopen the guide with the existing-environment option and export
-updated commands instead of repeating the clone. The generated setup command
-uses the default `python3.11` executable; if your interpreter has another path,
-use the manual setup instructions with `--python`, then choose the
-existing-environment option.
+The command follows the latest public main branch. Rerun installation to update;
+local modifications, divergent branches and active jobs must be resolved first.
+See [the detailed workflow and task management](docs/STUDIO_MODES.md).
 
 #### Copy configuration files and run manually without a ZIP
 
 Install the project using the CPU or GPU setup instructions below. In the export
-guide, select the existing-environment option and enter your actual project
-path, then open **Configuration files**. Copy each configuration into its named
+guide, enter your actual project path, then open **Configuration files**. Copy each configuration into its named
 file under the displayed package directory, such as
 `config/exported/my_model/`. Keep the four YAML files and `prepare.json` together;
 copying only `model.yaml` is insufficient. Save `graph.json` as well if you want
@@ -200,8 +161,8 @@ to reopen the model in Studio later.
 
 The guide still requires a valid ZIP-path value to generate its files, even for
 manual copying. That value does not require an actual ZIP for the manual
-commands below. **Do not run the generated `commands.sh` or the complete copied
-flow without a ZIP:** both include a ZIP extraction command. After copying the
+commands below. **Do not run the generated training command without a ZIP:** the task runner
+requires the complete archive and its manifest. After copying the
 files, use the following manual preparation and training commands instead.
 
 The package contains configuration, not datasets, pretrained weights or trained
@@ -306,8 +267,10 @@ training, checkpoints, and evaluation all run on the GPU server.
 In Studio's **Training** settings, select the detected GPU entry you intend to
 use, such as **CUDA:0**. The export guide accepts a manually entered GPU index
 for the machine that will execute the exported commands.
-The default training device is CPU; installing a CUDA wheel alone does not
-change a saved graph's device. Reduce batch size or choose a smaller encoder
+The default training device is **Auto** (`auto`): it selects the GPU with the
+most free memory when CUDA is available, or falls back to CPU otherwise.
+Installing a CUDA wheel alone does not change a saved graph's device setting.
+Reduce batch size or choose a smaller encoder
 if GPU memory is insufficient. When using `CUDA_VISIBLE_DEVICES`, GPU indices
 in Studio refer to the visible devices in that process.
 

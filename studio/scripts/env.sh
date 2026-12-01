@@ -25,7 +25,7 @@ if [[ -n "${STUDIO_NODE_BIN:-}" ]]; then
   export PATH="$STUDIO_NODE_BIN:$PATH"
 fi
 if ! command -v node >/dev/null 2>&1; then
-  for candidate in "$HOME/.legommenders-tools/node20/bin" \
+  for candidate in "$REPO_ROOT/.tools/node/bin" "$HOME/.legommenders-tools/node20/bin" \
     "$(dirname "$REPO_ROOT")/.legommenders-tools/node20/bin"; do
     if [[ -x "$candidate/node" ]]; then
       export PATH="$candidate:$PATH"

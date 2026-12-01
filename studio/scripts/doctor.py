@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def main() -> int:
     failures = []
+    training_only = "--profile" in sys.argv and sys.argv[sys.argv.index("--profile") + 1] == "training"
 
     def report(ok, label, detail=""):
         print(f"{'OK' if ok else 'FAIL'}  {label}{': ' + str(detail) if detail else ''}")
@@ -32,9 +33,10 @@ def main() -> int:
     report(shutil.which("curl") is not None, "curl (resource downloads)")
     report(os.access(ROOT, os.W_OK), "Writable checkout")
     built = (ROOT / "studio/frontend/dist/index.html").is_file()
-    report(built, "Frontend build", "run npm ci && npm run build in studio/frontend" if not built else "ready")
+    if not training_only:
+        report(built, "Frontend build", "run npm ci && npm run build in studio/frontend" if not built else "ready")
     node = shutil.which("node")
-    if node:
+    if node and not training_only:
         result = subprocess.run([node, "-p", "process.versions.node"], capture_output=True, text=True)
         value = result.stdout.strip()
         report(result.returncode == 0 and int(value.split(".")[0]) >= 20, "Node.js", value)

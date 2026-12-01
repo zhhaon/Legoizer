@@ -65,7 +65,7 @@ export const DEFAULT_TRAIN: TrainConfig = {
   hidden_size: 256,
   item_hidden_size: null,
   epochs: 1,
-  device: 'cpu',
+  device: 'auto',
   cuda_index: null,
   metrics: ['GAUC', 'MRR', 'NDCG@1', 'NDCG@5', 'NDCG@10'],
   dev_metric: 'GAUC',

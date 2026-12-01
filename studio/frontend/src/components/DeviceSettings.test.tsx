@@ -11,6 +11,7 @@ it('offers manual GPU indices in the run guide in both languages', async () => {
     expect(html).toContain(label);
     expect(html).toContain('min="0"');
     expect(html).toContain('value="3"');
+    expect(html).toContain('value="cuda:manual" selected');
     expect(html).not.toContain('value="cuda:3"');
   }
 });
@@ -38,5 +39,15 @@ it('keeps the original local device selector free of manual GPU inputs', async (
     expect(html).not.toContain('value="cuda:3"');
     expect(html).toContain('value="cuda" selected');
     expect(html).toContain('>CUDA</option>');
+  }
+});
+
+it('offers CUDA auto in the run guide without a fixed GPU index in both languages', async () => {
+  for (const [locale, label] of [['en', 'CUDA(Auto)'], ['zh-CN', 'CUDA（自动）']]) {
+    await setLocale(locale);
+    const html = renderToStaticMarkup(<DeviceSettings local manual settings={{ device: 'cuda', cuda_index: null }} environment={null} onChange={() => {}} />);
+    expect(html).toContain(`value="cuda" selected="">${label}</option>`);
+    expect(html).toContain('value="cuda:manual"');
+    expect(html).not.toContain('type="number"');
   }
 });

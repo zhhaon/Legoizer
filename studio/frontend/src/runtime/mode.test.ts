@@ -14,7 +14,12 @@ describe('explicit local mode', () => {
     const { buildBundle } = await import('./bundle');
     const g = catalog.templates.find((t: any) => t.id === 'naml').graph;
     const bundle = await buildBundle(g, 'test_run');
-    expect(Object.keys(bundle.files)).toHaveLength(7);
+    const manifest = JSON.parse(bundle.files['manifest.json']);
+    expect(manifest.format_version).toBe(1);
+    expect(manifest.revision).toBe(catalog.revision);
+    const { sha256 } = await import('./checksum');
+    for (const [name, hash] of Object.entries(manifest.files)) expect(sha256(bundle.files[name])).toBe(hash);
+    expect(Object.keys(manifest.dependencies)).toHaveLength(3);
     expect(bundle.commands).toContain('studio.backend.executor.provision');
     expect(bundle.commands).toContain('--seed 2023');
     await expect(api.train(g)).rejects.toThrow();
@@ -35,6 +40,11 @@ describe('explicit local mode', () => {
     await expect(buildBundle(g, 'gpu_test')).rejects.toThrow();
     g.train.device = 'cpu'; g.train.cuda_index = null;
     expect((await buildBundle(g, 'cpu_test')).commands).toContain('--cuda -1');
+    g.train.device = 'auto';
+    const automatic = await buildBundle(g, 'auto_test');
+    expect(automatic.commands).toContain('from studio.backend.executor.device import auto_device_index');
+    expect(automatic.commands).not.toContain('--cuda 0');
+    expect(JSON.parse(automatic.files['graph.json']).train.device).toBe('auto');
   });
   it('opens the local server-run guide instead of submitting training', async () => {
     vi.stubEnv('VITE_STUDIO_MODE', 'local');

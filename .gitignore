@@ -29,3 +29,11 @@ node_modules/
 /.legommenders-tools/
 .DS_Store
 ._*
+
+# Isolated installer runtime and receipts.
+/.tools/
+/.legoizer-env
+/.legoizer-revision
+/legoizer-result-*.zip
+
+/.legoizer-frontend-revision

@@ -2395,5 +2395,6 @@
   "guide.existingHelp": "适用于已安装 Python 环境和任务运行器的项目。此模式跳过安装、源码更新和启动脚本下载；训练仍会按需准备缺失的数据集与模型资源。",
   "guide.trainExisting": "2. 一键训练",
   "guide.copyTrain": "复制训练命令",
-  "device.cudaAutoHint": "提交任务时自动选择训练服务器上剩余显存最多的可见显卡，需要服务器支持 CUDA。"
+  "device.cudaAutoHint": "提交任务时自动选择训练服务器上剩余显存最多的可见显卡，需要服务器支持 CUDA。",
+  "device.unavailableIndex": "当前服务器有 {{count}} 张可见显卡，编号 {{index}} 不可用。仍可导出；实际运行时由目标服务器检查该编号。"
 }

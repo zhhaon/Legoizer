@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
-import type { TrainConfig } from '@/types/graph';
 import { zipSync, strToU8 } from 'fflate';
 import { useStudio } from '@/store/graphStore';
 import { useLocale, tr } from '@/i18n';
@@ -10,7 +9,6 @@ import { copyText } from '@/utils/clipboard';
 import { downloadText } from '@/api/client';
 import { buildBundle } from '@/runtime/bundle';
 import { makeRunGuide, serverPath } from '@/runtime/runGuide';
-import { DeviceSettings } from './DeviceSettings';
 
 export function ServerRunGuide() {
   const open = useStudio(s => s.runGuideOpen);
@@ -18,9 +16,7 @@ export function ServerRunGuide() {
 }
 function GuideDialog() {
   const locale = useLocale();
-  const sourceGraph = useStudio(s => s.graph);
-  const [device, setDevice] = useState<Pick<TrainConfig, 'device' | 'cuda_index'>>(() => ({ device: sourceGraph.train.device, cuda_index: sourceGraph.train.cuda_index }));
-  const graph = useMemo(() => ({ ...sourceGraph, train: { ...sourceGraph.train, ...device } }), [sourceGraph, device]);
+  const graph = useStudio(s => s.graph);
   const [profile, setProfile] = useState<'training' | 'studio' | 'existing'>('training');
   const [project, setProject] = useState('~/legoizer'), [archive, setArchive] = useState('~/legoizer-export.zip');
   const [folder, setFolder] = useState('my_model');
@@ -88,7 +84,6 @@ function GuideDialog() {
             <label className="field-label">{tr('guide.archive')}<input className="field-input" placeholder="~/legoizer-export.zip" value={archive} onChange={e => setArchive(e.target.value)} /></label>
             <label className="field-label">{tr('guide.folder')}<input className="field-input" value={folder} onChange={e => setFolder(e.target.value)} /></label>
             <label className="field-label">{tr('guide.profile')}<select className="field-input" value={profile} onChange={e => setProfile(e.target.value as typeof profile)}><option value="training">{tr('guide.trainingOnly')}</option><option value="studio">{tr('guide.fullStudio')}</option><option value="existing">{tr('guide.useExisting')}</option></select></label>
-            <DeviceSettings settings={graph.train} environment={null} local manual onChange={setDevice} />
           </div>
           <p className="mt-2 text-muted">{tr(profile === 'existing' ? 'guide.existingHelp' : 'guide.firstHelp')}</p>
         </details>

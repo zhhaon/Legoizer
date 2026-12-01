@@ -21,6 +21,9 @@ const { createHash } = require('node:crypto');
     await page.waitForFunction(() => document.querySelectorAll('.react-flow__node').length > 5);
     await page.locator('.studio-tour-skip').click();
     // YAML export entry is available in both explicit build modes.
+    const devices = page.getByRole('combobox').filter({ has: page.locator('option[value=auto]') });
+    assert.equal(await devices.locator('option').count(), 4);
+    await devices.selectOption('auto');
     await page.getByRole('button', { name: 'Generate Model', exact: true }).click();
     await page.getByRole('button', { name: 'Export and run on your server', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Run on your server' });
@@ -30,11 +33,9 @@ const { createHash } = require('node:crypto');
     const close = dialog.locator('header').getByRole('button', { name: 'Close', exact: true });
     assert.equal(await close.locator('svg').count(), 1);
     assert.equal((await close.innerText()).trim(), '');
-    // NAML Demo uses CPU in the outer training properties. Opening the guide
-    // inherits it; changing this target must leave the outer settings untouched.
-    assert.match(await dialog.getByTestId('guide-install-code').innerText(), /--torch cpu/);
-    await dialog.getByRole('combobox').filter({ has: page.locator('option[value=auto]') }).selectOption('auto');
-    await page.waitForFunction(() => document.querySelector('[data-testid=guide-install-code]')?.textContent.includes('--torch auto'));
+    // The guide always inherits the outer training device and has no device selector.
+    assert.equal(await dialog.locator('option[value=auto]').count(), 0);
+    assert.match(await dialog.getByTestId('guide-install-code').innerText(), /--torch auto/);
 
     assert.match(await dialog.getByTestId('guide-install-code').innerText(), /--profile training/);
     assert.match(await dialog.getByTestId('guide-train-code').innerText(), / train .*--bundle/);
@@ -60,18 +61,33 @@ const { createHash } = require('node:crypto');
     assert.ok(install.includes(`https://raw.githubusercontent.com/zhhaon/Legoizer/main/studio/scripts/launch.sh`));
     assert.match(install, /curl --fail --location --retry 2/);
     assert.ok(!install.includes("--revision"));
-    const devices = dialog.getByRole('combobox').filter({ has: page.locator('option[value=auto]') });
-    assert.equal(await devices.getByRole('option', { name: 'CUDA(Auto)', exact: true }).count(), 1);
+    await close.click();
     await devices.selectOption('cuda:manual');
-    await dialog.getByRole('spinbutton').fill('2');
-    assert.equal(await dialog.getByRole('spinbutton').inputValue(), '2');
+    const gpu = page.getByRole('spinbutton', { name: 'GPU index', exact: true });
+    await gpu.fill('999');
+    if (process.env.STUDIO_EXPECT_LOCAL === '1') {
+      assert.equal(await page.getByRole('alert').filter({ hasText: 'Export is still allowed' }).count(), 0);
+    } else {
+      await page.getByRole('alert').filter({ hasText: 'Export is still allowed' }).waitFor();
+    }
+    await page.getByRole('button', { name: 'Export and run on your server', exact: true }).click();
+    await dialog.getByTestId('guide-install-code').waitFor();
+    const manualZipWait = page.waitForEvent('download');
+    await dialog.getByRole('button', { name: 'Download ZIP', exact: true }).click();
+    const manualFiles = unzipSync(fs.readFileSync(await (await manualZipWait).path()));
+    const manualGraph = JSON.parse(strFromU8(manualFiles[Object.keys(manualFiles).find(name => name.endsWith('/graph.json'))]));
+    assert.equal(manualGraph.train.device, 'cuda');
+    assert.equal(manualGraph.train.cuda_index, 999);
+    await close.click();
+    assert.equal(await gpu.inputValue(), '999');
     await devices.selectOption('cuda');
-    assert.equal(await dialog.getByRole('spinbutton').count(), 0);
-    await page.waitForFunction(() => document.querySelector('[data-testid=guide-install-code]')?.textContent.includes('--torch cu128'));
+    assert.equal(await page.getByRole('spinbutton', { name: 'GPU index', exact: true }).count(), 0);
+    await page.getByRole('button', { name: 'Export and run on your server', exact: true }).click();
+    await dialog.getByTestId('guide-install-code').waitFor();
+    assert.match(await dialog.getByTestId('guide-install-code').innerText(), /--torch cu128/);
     const cudaZipWait = page.waitForEvent('download');
     await dialog.getByRole('button', { name: 'Download ZIP', exact: true }).click();
-    const cudaZip = await cudaZipWait;
-    const cudaFiles = unzipSync(fs.readFileSync(await cudaZip.path()));
+    const cudaFiles = unzipSync(fs.readFileSync(await (await cudaZipWait).path()));
     const cudaGraph = JSON.parse(strFromU8(cudaFiles[Object.keys(cudaFiles).find(name => name.endsWith('/graph.json'))]));
     assert.equal(cudaGraph.train.device, 'cuda');
     assert.equal(cudaGraph.train.cuda_index, null);
@@ -99,8 +115,8 @@ const { createHash } = require('node:crypto');
     const chinese = page.getByRole('dialog', { name: '在服务器运行' });
     await chinese.getByText('2. 一键安装', { exact: true }).waitFor();
     await chinese.getByText('3. 一键训练', { exact: true }).waitFor();
-    assert.equal(await chinese.getByRole('option', { name: 'CUDA（自动）', exact: true }).count(), 1);
-    await page.waitForFunction(() => document.querySelector('[data-testid=guide-install-code]')?.textContent.includes('--torch cpu'));
+    assert.equal(await chinese.getByRole('option', { name: 'CUDA（自动）', exact: true }).count(), 0);
+    await page.waitForFunction(() => document.querySelector('[data-testid=guide-install-code]')?.textContent.includes('--torch cu128'));
     await chinese.getByRole('combobox').filter({ has: page.locator('option[value=existing]') }).selectOption('existing');
     await chinese.getByText('2. 一键训练', { exact: true }).waitFor();
     assert.equal(await chinese.getByTestId('guide-install-code').count(), 0);

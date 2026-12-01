@@ -2395,5 +2395,6 @@
   "guide.existingHelp": "Use a project with its Python environment and task runner already installed. This mode skips installation, source updates and launcher downloads. Training still prepares missing dataset/model resources as needed.",
   "guide.trainExisting": "2. One-command training",
   "guide.copyTrain": "Copy training command",
-  "device.cudaAutoHint": "Selects the visible GPU with the most free memory on your training server when the task is submitted. CUDA must be available."
+  "device.cudaAutoHint": "Selects the visible GPU with the most free memory on your training server when the task is submitted. CUDA must be available.",
+  "device.unavailableIndex": "This server has {{count}} visible GPUs; index {{index}} is unavailable. Export is still allowed; the target server checks this index when running."
 }

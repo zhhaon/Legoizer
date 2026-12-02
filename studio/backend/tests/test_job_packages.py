@@ -107,3 +107,82 @@ def test_cli_cancel_signals_only_its_worker(tmp_path, monkeypatch):
         assert child.wait(timeout=5) == -signal.SIGTERM
     finally:
         if child.poll() is None: child.kill(); child.wait()
+
+
+def add_credentials(files, write, token='hf_TestExport123456'):
+    files['credentials.json'] = json.dumps({'hf_token': token}).encode()
+    manifest = json.loads(files['manifest.json'])
+    manifest['files']['credentials.json'] = hashlib.sha256(files['credentials.json']).hexdigest()
+    files['manifest.json'] = json.dumps(manifest).encode()
+    write()
+
+
+def test_optional_credentials_are_checked(tmp_path, client, naml_graph):
+    archive, files, write = make_package(tmp_path, client, naml_graph)
+    add_credentials(files, write)
+    _, loaded = package.read_package(archive)
+    assert package.package_token(loaded) == 'hf_TestExport123456'
+    files['credentials.json'] += b' '
+    write()
+    with pytest.raises(ValueError, match='Checksum mismatch'):
+        package.read_package(archive)
+    add_credentials(files, write, 'invalid-secret')
+    with pytest.raises(ValueError, match='Invalid Hugging Face credentials') as exc:
+        package.read_package(archive)
+    assert 'invalid-secret' not in str(exc.value)
+
+
+def test_cli_forwards_token_but_retains_only_sanitized_package(tmp_path, client, naml_graph, monkeypatch):
+    from studio.backend.executor import job
+    archive, files, write = make_package(tmp_path, client, naml_graph)
+    add_credentials(files, write)
+    runs = tmp_path / 'runs'; runs.mkdir()
+    monkeypatch.setattr(job, 'RUNS_DIR', runs)
+    monkeypatch.setenv('HF_TOKEN', 'hf_EnvironmentFallback123')
+    captured = {}
+    def popen(command, **kwargs):
+        captured.update(command=command, **kwargs)
+        run_id = command[-1]
+        (runs / f'{run_id}.json').write_text('{}')
+        return object()
+    monkeypatch.setattr(job.subprocess, 'Popen', popen)
+    monkeypatch.setattr(sys, 'argv', ['job', 'train', '--bundle', str(archive)])
+    assert job.main() == 0
+    assert captured['env']['HF_TOKEN'] == 'hf_TestExport123456'
+    assert 'hf_TestExport123456' not in ' '.join(captured['command'])
+    saved = next(runs.glob('*/source.zip'))
+    assert saved.stat().st_mode & 0o777 == 0o600
+    assert package.package_token(package.read_package(saved)[1]) is None
+    with zipfile.ZipFile(saved) as source:
+        assert all(b'hf_TestExport123456' not in source.read(n) for n in source.namelist())
+
+
+def test_worker_uses_credentials_without_passing_them_as_config(tmp_path, client, naml_graph, monkeypatch):
+    from studio.backend.executor import job, executor
+    from types import SimpleNamespace
+    archive, files, write = make_package(tmp_path, client, naml_graph)
+    add_credentials(files, write)
+    captured = {}
+    def start(graph, kind, **kwargs):
+        captured.update(kwargs)
+        return SimpleNamespace(status='completed')
+    monkeypatch.setattr(executor, '_start', start)
+    monkeypatch.setattr(job.signal, 'signal', lambda *args: None)
+    assert job.worker(archive, 'a' * 12) == 0
+    assert captured['hf_token'] == 'hf_TestExport123456'
+    assert 'credentials.json' not in captured['bundle_files']
+
+
+def test_training_subprocess_output_redacts_token(monkeypatch):
+    from studio.backend.executor import executor
+    from types import SimpleNamespace
+    output = []
+    monkeypatch.setattr(executor, '_append_log', lambda record, text, **kw: output.append(text))
+    monkeypatch.setattr(executor, '_PROCESSES', {})
+    record = SimpleNamespace(status='running', run_id='a' * 12)
+    env = os.environ.copy()
+    env['HF_TOKEN'] = 'hf_TestExport123456'
+    command = [sys.executable, '-c', 'import os; print(os.environ["HF_TOKEN"])']
+    assert executor._run_step(record, command, env) == 0
+    assert 'hf_TestExport123456' not in ''.join(output)
+    assert '[redacted]' in ''.join(output)

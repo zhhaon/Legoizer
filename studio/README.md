@@ -278,6 +278,16 @@ loopback access, an SSH tunnel, or configured HTTPS to submit it. Tokens are
 not written to graph JSON or run records. See the root README for the tunnel
 command and [deployment settings](../docs/DEVELOPMENT.md).
 
+For **Export and run on your server**, an entered token is included as a separate,
+checksum-verified `credentials.json` in the downloaded ZIP. The dialog labels this
+explicitly: keep the ZIP private. The updated server CLI reads the token automatically
+for gated model preparation/training, falling back to the server's `HF_TOKEN` when
+no credential is included. Commands and graph/config previews do not contain it.
+The retained run package excludes credentials; the original downloaded/uploaded ZIP
+still contains them. Refresh Studio and re-export after upgrading; target checkouts
+must include the updated package loader and CLI. The token must already have access
+to the model (including any required license approval).
+
 Choose metrics and the dev metric under Training. `accumulate_batch` maps to
 `exp.policy.accumulate_batch`; the final partial accumulation group is applied.
 The Properties and Training panels edit the same settings.
@@ -486,3 +496,11 @@ For a served Pages build, set its URL and `STUDIO_EXPECT_LOCAL=1` to additionall
 assert that no API requests occur. The test checks bilingual UI, both installation
 profiles, downloaded ZIP checksums and the latest-main GitHub bootstrap command. It
 does not install dependencies, download datasets or start training.
+
+
+Server CLI `logs RUN_ID --follow` redraws the active progress row in a terminal.
+The run's `stdout.log` also overwrites that row, keeping only its latest value;
+ordinary messages and separate training phases retain their own lines. Redirected
+CLI output emits completed rows without terminal control sequences. After updating,
+reattach the log viewer. File compaction applies to newly started workers; existing
+workers continue using the logging code they loaded at startup.

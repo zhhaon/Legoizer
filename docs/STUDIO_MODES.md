@@ -223,13 +223,18 @@ Replace RUN_ID with the submitted ID. Finished tasks export a ZIP with the real 
 record, effective configurations, log and available metric CSV. Model weights stay
 at trainer checkpoint paths. Self-hosted Studio lists CLI runs from the same
 checkout, including workers surviving backend restarts. Browser result import and
-runtime remote-backend connections are future extensions. HF_TOKEN comes from the
-server environment; it is redacted from logs and never included in exports.
+runtime remote-backend connections are future extensions. If a token is entered in
+Training, the server-run ZIP includes a checksum-verified `credentials.json` and the
+dialog warns that the ZIP contains a secret. The updated CLI uses it automatically,
+otherwise falling back to the server's HF_TOKEN. It passes the token through the
+worker environment, with log redaction, and excludes credentials from the retained
+run package and result exports. Keep the original ZIP private. Target checkouts
+must have this credential-aware package loader/CLI; older runtimes need updating.
 
-每次执行创建独立任务并保留原始 ZIP，资源准备只改任务副本。后台训练不受 SSH 断连影响。
+每次执行创建独立任务并保留移除凭据后的配置 ZIP，资源准备只改任务副本。后台训练不受 SSH 断连影响。
 可查状态、跟踪日志、取消和导出结果；重复执行新建实验，不是断点续训。网页和 CLI 共用
 文件设备锁。自部署 Studio 可查看同一项目的 CLI 任务。结果包不包含模型权重。
-纯前端导入结果与网页连接其他后端暂未实现。HF_TOKEN 仅在服务器环境提供。
+纯前端导入结果与网页连接其他后端暂未实现。训练属性中填写的令牌会作为 credentials.json 随服务器运行 ZIP 导出，窗口会明确提示。更新后的服务器 CLI 自动读取并通过进程环境传递；未填写时回退到服务器 HF_TOKEN。命令和配置预览不含令牌，日志会脱敏，保留的任务配置副本和结果包不含凭据。原始 ZIP 仍含令牌，请勿公开分享。目标服务器需更新到支持凭据文件的版本，令牌本身必须有权访问该模型。
 
 ### Release preparation / 发布前准备
 

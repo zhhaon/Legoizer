@@ -5,7 +5,6 @@ import { LanguageSelect } from '@/components/LanguageSelect';
 import { ResizeHandle } from '@/components/ResizeHandle';
 import { useEffect, useState } from 'react';
 import { ReactFlowProvider } from '@xyflow/react';
-import { TrainingCredentialsProvider } from '@/components/TrainingCredentials';
 import { Toolbar } from '@/components/Toolbar';
 import { ComponentLibrary } from '@/components/ComponentLibrary';
 import { PropertiesPanel } from '@/components/PropertiesPanel';
@@ -60,7 +59,7 @@ export default function App() {
   }, [theme]);
 
   return (
-    <TrainingCredentialsProvider>
+    <>
       <div className="app-shell">
         {benchmarkPage ? <header className="flex items-center gap-4 border-b border-line bg-surface px-5">
           <a href="#/studio" className="font-bold text-sm">Legoizer</a>
@@ -93,6 +92,6 @@ export default function App() {
         <Dialogs />
         <Toasts />
       </div>
-    </TrainingCredentialsProvider>
+    </>
   );
 }

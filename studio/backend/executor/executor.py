@@ -35,7 +35,7 @@ from studio.backend.config import (
     TRAINER_SCRIPT,
 )
 from studio.backend.executor.device import auto_device_index, automatic_cuda_index as _automatic_cuda_index
-from studio.backend.executor.progress_log import ProgressLog
+from studio.backend.executor.progress_log import ProgressLog, write_log_row
 from studio.backend.schemas.graph import GraphJson
 from studio.backend.schemas.runs import CurvePoint, RunRecord
 
@@ -103,8 +103,7 @@ def _append_log(record: RunRecord, line: str, replace: bool = False) -> None:
             _LAST_EXTERNAL_PERSIST[record.run_id] = now
         if record.log_file:
             try:
-                with open(REPO_ROOT / record.log_file, "a", encoding="utf-8") as handle:
-                    handle.write(line)
+                write_log_row(REPO_ROOT / record.log_file, clean, replace=replace)
             except OSError:
                 pass
 

@@ -1,5 +1,6 @@
 import { useLocale } from '@/i18n';
 import { createContext, useContext, useState, type ReactNode } from 'react';
+import { localMode } from '@/runtime/mode';
 import { useStudio } from '@/store/graphStore';
 
 const TrainingCredentials = createContext<{
@@ -18,7 +19,7 @@ export function TrainingCredentialsProvider({ children }: { children: ReactNode 
 
   function startTraining() {
     void train(false, acceptsToken ? token.trim() || undefined : undefined);
-    setToken('');
+    if (!localMode) setToken('');
   }
 
   return (

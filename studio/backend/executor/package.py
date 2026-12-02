@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import subprocess
 import zipfile
 from pathlib import Path, PurePosixPath
@@ -46,14 +47,30 @@ def read_package(archive: Path) -> tuple[dict, dict[str, bytes]]:
         if manifest.get('format_version') != 1:
             raise ValueError('Unsupported package format.')
         checksums = manifest.get('files', {})
-        if set(checksums) != FILES:
+        if set(checksums) not in (FILES, FILES | {'credentials.json'}):
             raise ValueError('Manifest must cover all six configuration files.')
         files = {}
-        for name in FILES:
+        for name in checksums:
             content = source.read(str(manifest_path.parent / name))
             if hashlib.sha256(content).hexdigest() != checksums[name]:
                 raise ValueError(f'Checksum mismatch: {name}')
             files[name] = content
+        if 'credentials.json' in files:
+            package_token(files)  # Validate before launching any process.
         # Source/dependency metadata describes the export, but does not prohibit
         # using a newer runtime. Graph/schema/config validation still runs normally.
         return manifest, files
+
+
+def package_token(files: dict[str, bytes]) -> str | None:
+    content = files.get('credentials.json')
+    if content is None:
+        return None
+    try:
+        value = json.loads(content)
+        token = value.get('hf_token') if isinstance(value, dict) else None
+        if isinstance(token, str) and re.fullmatch(r'hf_[A-Za-z0-9]{8,256}', token):
+            return token
+    except (ValueError, UnicodeError):
+        pass
+    raise ValueError('Invalid Hugging Face credentials in package.')

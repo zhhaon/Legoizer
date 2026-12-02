@@ -2340,7 +2340,7 @@
   "guide.pathsNeeded": "请填写两个服务器路径，再生成配置包和命令。",
   "guide.prerequisites": "需要 Linux/WSL2、Bash、curl、tar、Git 和 GitHub 访问能力。命令获取最新启动脚本和 main 分支，重复执行即可更新。缺失的 Python 3.11 将在项目目录准备，无需 sudo；CUDA 需要兼容的 NVIDIA 驱动。",
   "guide.downloadHelp": "下载训练 ZIP 并上传到上方填写的服务器 ZIP 路径。",
-  "guide.resources": "准备步骤可能下载数据、分词器、Embedding 和权重。受限模型需在服务器环境设置自己的 HF_TOKEN；部分数据集 Embedding 需自行提供。配置包不包含令牌。",
+  "guide.resources": "准备步骤可能下载数据、分词器、Embedding 和权重。已填写的 Hugging Face 令牌会随 ZIP 导出，用于访问受限模型；未填写时可在服务器设置 HF_TOKEN。部分数据集 Embedding 需自行提供。",
   "guide.failure": "资源准备失败时，请先解决错误，再训练。完整流程用 && 串联，脚本遇到错误会停止。",
   "guide.offlineIntro": "下载训练包后，在自己的服务器终端执行安装和训练命令。网页不会直接执行服务器命令。自部署 Studio 用户也可以继续使用在线“训练”按钮。",
   "guide.scriptHelp": "commands.sh 会执行安装或检查、资源准备和训练。如需使用，请先将 ZIP 解压到服务器临时目录，再明确执行 bash 加该 commands.sh 路径。原 ZIP 应保留在配置的上传路径。项目已存在时请选择“已有安装环境”。",

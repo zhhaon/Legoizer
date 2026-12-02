@@ -8,6 +8,17 @@ import { snapshot, modelConfig, expConfig, resources, validateLocal } from './lo
 import { apiBase, localMode } from './mode';
 import { rt } from './messages';
 
+// Credentials are attached only when downloading, never to previews or graph state.
+export function bundleFilesWithCredentials(files: Record<string, string>, token: string): Record<string, string> {
+  token = token.trim();
+  if (!token) return files;
+  if (!/^hf_[A-Za-z0-9]{8,256}$/.test(token)) throw new Error(rt('invalidToken'));
+  const credentials = JSON.stringify({ hf_token: token });
+  const manifest = JSON.parse(files['manifest.json']);
+  manifest.files['credentials.json'] = sha256(credentials);
+  return { ...files, 'credentials.json': credentials, 'manifest.json': JSON.stringify(manifest, null, 2) };
+}
+
 export function safeFolder(folder: string) {
   if (!/^[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*$/.test(folder)) throw new Error(rt('path'));
   return folder;

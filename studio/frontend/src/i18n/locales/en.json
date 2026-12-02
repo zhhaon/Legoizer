@@ -2340,7 +2340,7 @@
   "guide.pathsNeeded": "Fill in both server paths to generate the package and commands.",
   "guide.prerequisites": "Linux/WSL2 needs Bash, curl, tar, Git and access to GitHub. The command fetches the latest launcher and main branch; rerun it to update. Missing Python 3.11 is prepared in the project without sudo. CUDA needs a compatible NVIDIA driver.",
   "guide.downloadHelp": "Download the training ZIP and upload it to the server ZIP path above.",
-  "guide.resources": "Preparation may download data, tokenizers, embeddings and weights. Provide authorized HF_TOKEN in your server environment for gated models. Some dataset embeddings must be supplied separately. Tokens are never included in the package.",
+  "guide.resources": "Preparation may download data, tokenizers, embeddings and weights. An entered Hugging Face token is included in the ZIP and used automatically for gated models; otherwise set HF_TOKEN on the server. Some dataset embeddings must be supplied separately.",
   "guide.failure": "If preparation fails, fix the error before training. Full-flow commands use && and the script stops on errors.",
   "guide.offlineIntro": "Download the training package, then copy the installation and training commands into your own server terminal. This webpage does not execute server commands. Self-hosted Studio users can also keep using the online Train button.",
   "guide.scriptHelp": "commands.sh runs installation/checks, preparation and training. To use it, extract this ZIP into a temporary directory on your server, then explicitly run bash on that commands.sh. Keep the original ZIP at the configured archive path. If the project already exists, select Environment already installed.",

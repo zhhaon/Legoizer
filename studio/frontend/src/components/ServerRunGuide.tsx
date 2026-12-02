@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { zipSync, strToU8 } from 'fflate';
@@ -7,19 +7,27 @@ import { useLocale, tr } from '@/i18n';
 import { rt } from '@/runtime/messages';
 import { copyText } from '@/utils/clipboard';
 import { downloadText } from '@/api/client';
-import { buildBundle } from '@/runtime/bundle';
+import { useTrainingCredentials } from '@/components/TrainingCredentials';
+import { buildBundle, bundleFilesWithCredentials } from '@/runtime/bundle';
 import { makeRunGuide, serverPath } from '@/runtime/runGuide';
+import { loadRunGuideSettings, saveRunGuideSettings, type RunGuideSettings } from '@/runtime/runGuideSettings';
 
 export function ServerRunGuide() {
   const open = useStudio(s => s.runGuideOpen);
-  return open ? <GuideDialog /> : null;
+  const [settings, setSettings] = useState(loadRunGuideSettings);
+  useEffect(() => { saveRunGuideSettings(settings); }, [settings]);
+  return open ? <GuideDialog settings={settings} setSettings={setSettings} /> : null;
 }
-function GuideDialog() {
+function GuideDialog({ settings, setSettings }: {
+  settings: RunGuideSettings;
+  setSettings: Dispatch<SetStateAction<RunGuideSettings>>;
+}) {
   const locale = useLocale();
+  const { token } = useTrainingCredentials();
   const graph = useStudio(s => s.graph);
-  const [profile, setProfile] = useState<'training' | 'studio' | 'existing'>('training');
-  const [project, setProject] = useState('~/legoizer'), [archive, setArchive] = useState('~/legoizer-export.zip');
-  const [folder, setFolder] = useState('my_model');
+  const { profile, project, archive, folder } = settings;
+  const updateSetting = <K extends keyof RunGuideSettings,>(key: K, value: RunGuideSettings[K]) =>
+    setSettings(previous => ({ ...previous, [key]: value }));
   const [selected, select] = useState('model.yaml');
   const [base, setBase] = useState<Awaited<ReturnType<typeof buildBundle>> | null>(null);
   const [error, setError] = useState(''), [copyError, setCopyError] = useState('');
@@ -53,7 +61,10 @@ function GuideDialog() {
   };
   const download = () => {
     if (!guide || !base) return;
-    const bytes = zipSync(Object.fromEntries(Object.entries(guide.files).map(([name, text]) => [`${base.folder}/${name}`, strToU8(text)])));
+    let files: Record<string, string>;
+    try { files = bundleFilesWithCredentials(guide.files, token); setCopyError(''); }
+    catch (e) { setCopyError(String(e)); return; }
+    const bytes = zipSync(Object.fromEntries(Object.entries(files).map(([name, text]) => [`${base.folder}/${name}`, strToU8(text)])));
     const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'application/zip' }));
     const link = document.createElement('a'); link.href = url; link.download = 'legoizer-export.zip'; link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -80,10 +91,10 @@ function GuideDialog() {
         <details open className="rounded border border-line p-3">
           <summary className="cursor-pointer font-semibold">{tr('guide.settings')}</summary>
           <div className="mt-3 grid gap-3 md:grid-cols-2">
-            <label className="field-label">{tr('guide.project')}<input className="field-input" placeholder="~/legoizer" value={project} onChange={e => setProject(e.target.value)} /></label>
-            <label className="field-label">{tr('guide.archive')}<input className="field-input" placeholder="~/legoizer-export.zip" value={archive} onChange={e => setArchive(e.target.value)} /></label>
-            <label className="field-label">{tr('guide.folder')}<input className="field-input" value={folder} onChange={e => setFolder(e.target.value)} /></label>
-            <label className="field-label">{tr('guide.profile')}<select className="field-input" value={profile} onChange={e => setProfile(e.target.value as typeof profile)}><option value="training">{tr('guide.trainingOnly')}</option><option value="studio">{tr('guide.fullStudio')}</option><option value="existing">{tr('guide.useExisting')}</option></select></label>
+            <label className="field-label">{tr('guide.project')}<input className="field-input" placeholder="~/legoizer" value={project} onChange={e => updateSetting('project', e.target.value)} /></label>
+            <label className="field-label">{tr('guide.archive')}<input className="field-input" placeholder="~/legoizer-export.zip" value={archive} onChange={e => updateSetting('archive', e.target.value)} /></label>
+            <label className="field-label">{tr('guide.folder')}<input className="field-input" value={folder} onChange={e => updateSetting('folder', e.target.value)} /></label>
+            <label className="field-label">{tr('guide.profile')}<select className="field-input" value={profile} onChange={e => updateSetting('profile', e.target.value as typeof profile)}><option value="training">{tr('guide.trainingOnly')}</option><option value="studio">{tr('guide.fullStudio')}</option><option value="existing">{tr('guide.useExisting')}</option></select></label>
           </div>
           <p className="mt-2 text-muted">{tr(profile === 'existing' ? 'guide.existingHelp' : 'guide.firstHelp')}</p>
         </details>
@@ -95,6 +106,7 @@ function GuideDialog() {
         <article className="space-y-3 rounded border border-line p-3">
           <h3 className="font-bold">{tr('guide.download')}</h3>
           <p className="text-muted">{tr('guide.downloadHelp')}</p>
+          {token.trim() && <p role="note" className="text-amber-600">{rt('tokenExport')}</p>}
           <div className="flex flex-wrap gap-2">
             <button className="tool-btn primary" disabled={!guide} onClick={download}>{tr('guide.zip')}</button>
           </div>
